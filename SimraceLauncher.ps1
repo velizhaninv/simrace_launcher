@@ -2187,6 +2187,79 @@ function Update-TimerDisplay {
     }
 }
 
+# Подсказки приветствия. Таймер работает только на видимом стартовом экране.
+function Set-DisciplineTip {
+    $item = $script:Disciplines[$script:DisciplineIndex]
+    $TxtDisciplineTitle.Text = $item.Title
+    $TxtDisciplineDescription.Text = $item.Description
+    $DisciplineIcon.Data = [System.Windows.Media.Geometry]::Parse($item.Icon)
+}
+
+function Set-DisciplineTipOpacity([double]$From, [double]$To) {
+    $DisciplineContent.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $null)
+    $DisciplineContent.Opacity = $To
+    if ([System.Windows.SystemParameters]::ClientAreaAnimation) {
+        $fade = [System.Windows.Media.Animation.DoubleAnimation]::new($From, $To, [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(450)))
+        $DisciplineContent.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $fade)
+    }
+}
+
+function Update-DisciplineTip {
+    if (-not $script:DisciplineTimer) { return }
+    $idle = $script:TimerState -eq 'idle'
+    $DisciplineTip.Visibility = $(if ($idle) { 'Visible' } else { 'Collapsed' })
+    $active = $idle -and $Window.WindowState -ne 'Minimized' -and -not $script:Session
+    if ($active) {
+        if (-not $script:DisciplineTimer.IsEnabled) {
+            $script:DisciplineFading = $false
+            Set-DisciplineTipOpacity 1 1
+            $script:DisciplineTimer.Interval = [TimeSpan]::FromMilliseconds(5200)
+            $script:DisciplineTimer.Start()
+        }
+    }
+    else {
+        $script:DisciplineTimer.Stop()
+        $script:DisciplineFading = $false
+        $DisciplineContent.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $null)
+        $DisciplineContent.Opacity = 1
+    }
+}
+
+function Initialize-DisciplineTips {
+    $script:Disciplines = @(
+        @{ Title = 'Кольцевые гонки'; Description = 'Идеальная траектория и борьба за каждую позицию.'; Icon = 'M13,9 C-1,9 6,25 18,33 C30,42 44,33 36,22 C30,13 23,8 13,9 M13,35 V45 M13,36 H28 V43 H13 M18,36 V43 M23,36 V43 M13,39 H28' },
+        @{ Title = 'Дрифт'; Description = 'Угол, перекладки и контроль автомобиля в заносе.'; Icon = 'M9,29 L12,19 L31,14 L38,21 L40,31 L15,37 Z M13,23 L34,19 M17,31 L20,30 M31,27 L34,26 M17,37 V41 M37,32 V36 M8,13 C16,9 17,5 15,2 M3,24 C8,20 8,16 5,13' },
+        @{ Title = 'Ралли'; Description = 'Спецучастки, меняющееся покрытие и точность пилотажа.'; Icon = 'M10,33 V23 L15,15 H33 L38,23 V33 Z M12,23 H36 M15,33 V38 M33,33 V38 M15,28 H19 M29,28 H33 M22,26 V30 M26,26 V30 M22,8 L26,3 M20,43 L24,39' },
+        @{ Title = 'F1'; Description = 'Открытые колёса, прижимная сила и позднее торможение.'; Icon = 'M22,6 H26 L29,31 L34,38 V41 H14 V38 L19,31 Z M13,11 H35 M12,8 V17 H17 V8 Z M31,8 V17 H36 V8 Z M9,31 V41 H15 V31 Z M33,31 V41 H39 V31 Z M20,26 H28 M21,35 H27' },
+        @{ Title = 'Открытый мир'; Description = 'Свободные поездки и маршруты в своём темпе.'; Icon = 'M43,24 A19,19 0 1 1 5,24 A19,19 0 1 1 43,24 M5,24 H43 M9,13 H39 M9,35 H39 M24,5 C9,16 9,32 24,43 M24,5 C39,16 39,32 24,43 M24,5 V43' },
+        @{ Title = 'Обучение вождению'; Description = 'Осваивайте управление и отрабатывайте навыки.'; Icon = 'M43,24 A19,19 0 1 1 5,24 A19,19 0 1 1 43,24 M30,24 A6,6 0 1 1 18,24 A6,6 0 1 1 30,24 M6,20 L18,23 M30,23 L42,20 M22,30 L18,42 M26,30 L30,42 M19,11 L23,17 L28,10 M23,17 L21,20' },
+        @{ Title = 'Автомобильное дерби'; Description = 'Контактная борьба и гонка на выживание.'; Icon = 'M3,30 V24 L7,18 H17 L21,24 V30 Z M27,30 V24 L31,18 H41 L45,24 V30 Z M4,24 H20 M28,24 H44 M6,30 V34 M18,30 V34 M30,30 V34 M42,30 V34 M24,13 V6 M20,12 L16,7 M28,12 L32,7 M22,36 L24,41 L26,36' }
+    )
+    $script:DisciplineIndex = 0
+    $script:DisciplineFading = $false
+    Set-DisciplineTip
+    $script:DisciplineTimer = New-Object System.Windows.Threading.DispatcherTimer
+    $script:DisciplineTimer.Interval = [TimeSpan]::FromMilliseconds(5200)
+    $script:DisciplineTimer.Add_Tick({
+        try {
+            if ($script:TimerState -ne 'idle' -or $Window.WindowState -eq 'Minimized' -or $script:Session) { Update-DisciplineTip; return }
+            if ($script:DisciplineFading) {
+                $script:DisciplineIndex = ($script:DisciplineIndex + 1) % $script:Disciplines.Count
+                Set-DisciplineTip
+                Set-DisciplineTipOpacity 0 1
+                $script:DisciplineFading = $false
+                $script:DisciplineTimer.Interval = [TimeSpan]::FromMilliseconds(4750)
+            }
+            else {
+                Set-DisciplineTipOpacity 1 0
+                $script:DisciplineFading = $true
+                $script:DisciplineTimer.Interval = [TimeSpan]::FromMilliseconds(450)
+            }
+        }
+        catch { $script:DisciplineTimer.Stop(); Write-Log "Ошибка подсказок дисциплин: $_" }
+    })
+}
+
 function Update-WelcomeFooter {
     $idle = $script:TimerState -eq 'idle'
     $runningGame = $GameBar.Visibility -eq 'Visible'
@@ -2307,6 +2380,7 @@ function Update-TimerLayout {
     $RowsPanel.IsEnabled = -not $idle
     Set-WelcomeCoverPreview $idle
     Update-WelcomeFooter
+    Update-DisciplineTip
     Update-HolidayAnimations
     Update-ScrollArrows
     $IconPause.Data = [System.Windows.Media.Geometry]::Parse($(if ($script:TimerState -eq 'paused') { 'M8,5 L18,12 L8,19 Z' } else { 'M8,5 V19 M16,5 V19' }))
@@ -4901,6 +4975,26 @@ function Set-HudLettering($Label, $Picture, [string]$File) {
           <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
+        <Viewbox x:Name="DisciplineTip" Grid.Column="0" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="0,0,40,28" IsHitTestVisible="False" Visibility="Collapsed">
+          <Border Width="610" Height="150" CornerRadius="12" BorderBrush="#26B7C1CB" BorderThickness="1">
+            <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#ED202831" Offset="0"/><GradientStop Color="#E812171D" Offset="1"/></LinearGradientBrush></Border.Background>
+            <Grid>
+              <Path Data="M0,135 L95,0 M55,150 L160,0 M120,150 L225,0 M185,150 L290,0 M250,150 L355,0 M315,150 L420,0 M380,150 L485,0 M445,150 L550,0 M510,150 L609,8" Stroke="#0791A3B2" StrokeThickness="1"/>
+              <Border BorderBrush="{StaticResource Accent}" BorderThickness="3,0,0,0" CornerRadius="12"/>
+              <Grid x:Name="DisciplineContent" Margin="28,26">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="72"/><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Border Width="72" Height="72" CornerRadius="15" Background="#10FDAB01" VerticalAlignment="Center">
+                  <Viewbox Width="52" Height="52"><Canvas Width="48" Height="48"><Path x:Name="DisciplineIcon" Stroke="{StaticResource Accent}" StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Canvas></Viewbox>
+                </Border>
+                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                  <TextBlock x:Name="TxtDisciplineTitle" FontSize="29" FontWeight="SemiBold" Foreground="#F4F3ED" Margin="0,0,0,8"/>
+                  <TextBlock x:Name="TxtDisciplineDescription" FontSize="14" Foreground="#BEC7CD" TextWrapping="Wrap" LineHeight="21"/>
+                </StackPanel>
+              </Grid>
+            </Grid>
+          </Border>
+        </Viewbox>
+
         <StackPanel Grid.Column="0" VerticalAlignment="Bottom" Margin="0,0,40,28">
         <Border x:Name="GameBar" Visibility="Collapsed" HorizontalAlignment="Left" Background="#D6181A1C" BorderBrush="#26FFFFFF" BorderThickness="1" CornerRadius="18" Padding="14,14,22,14">
           <Border.Effect><DropShadowEffect BlurRadius="34" ShadowDepth="0" Color="#FDAB01" Opacity="0.2"/></Border.Effect>
@@ -5489,7 +5583,7 @@ try {
 
     $Window = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
     foreach ($name in 'BackgroundImage', 'TxtVersion', 'PcBadge', 'RunPcNumber', 'UpdateToast', 'TxtUpdateToast', 'BtnUpdateToastClose', 'BtnUpdateToastOpen', 'TxtUpdateTile', 'BottomRow', 'FactBox', 'TxtFact', 'LogoHost', 'LogoImage', 'LogoText', 'LogoLettering', 'OriginalLogo', 'FeatureBox', 'ToolsPanel',
-                      'HolidaySnow', 'HolidayGarland', 'WelcomeGarland', 'HolidayBranchLeft', 'HolidayBranchRight', 'TxtWelcomeCockpit', 'SunsetShade', 'WelcomeArt', 'WelcomeLabel', 'GameShortcutHint', 'StartArt', 'StartLabel', 'InfoLabel', 'InfoTitleArt', 'EquipmentDetails',
+                      'DisciplineTip', 'DisciplineContent', 'DisciplineIcon', 'TxtDisciplineTitle', 'TxtDisciplineDescription', 'HolidaySnow', 'HolidayGarland', 'WelcomeGarland', 'HolidayBranchLeft', 'HolidayBranchRight', 'TxtWelcomeCockpit', 'SunsetShade', 'WelcomeArt', 'WelcomeLabel', 'GameShortcutHint', 'StartArt', 'StartLabel', 'InfoLabel', 'InfoTitleArt', 'EquipmentDetails',
                       'HeaderTools', 'TxtComputer', 'TxtClock', 'TilesHost', 'TileScroller', 'BtnScrollLeft', 'BtnScrollRight', 'RowsPanel', 'TxtEmpty', 'TxtSelected', 'TxtHint',
                       'DashHost', 'DashImage', 'LedCanvas', 'QrTelegram', 'QrSite',
                       'Overlay', 'WaitSpinner', 'OverlayLine', 'BtnOverlayCorner', 'TxtOverlayTitle', 'TxtOverlayText', 'BtnOverlay', 'AdminPanel', 'AdminUserInput', 'PasswordInput',
@@ -5502,6 +5596,7 @@ try {
     if (-not (Set-ImageFile $LogoImage 'hud\logo-winter.png' 600)) {
         if (-not (Set-ImageFile $LogoImage 'logo.png' 600)) { $LogoText.Visibility = 'Visible' }
     }
+    Initialize-DisciplineTips
     Initialize-Facts
     Initialize-Axes
     Start-AgentPoller
@@ -5755,12 +5850,14 @@ try {
     # Лаунчер развернули кнопкой на панели задач
     $Window.Add_StateChanged({
         if ($script:ServiceMode -and $Window.WindowState -ne 'Minimized') { Exit-ServiceMode }
+        Update-DisciplineTip
         Update-HolidayAnimations
     })
     $Window.Add_Closing({
         param($sender, $e)
         if (-not $script:AllowClose) { $e.Cancel = $true }
     })
+    $Window.Add_Closed({ if ($script:DisciplineTimer) { $script:DisciplineTimer.Stop() } })
     $Window.Add_SourceInitialized({
         [SimraceNative]::LauncherWindow = (New-Object System.Windows.Interop.WindowInteropHelper($Window)).Handle
         if (-not [SimraceNative]::InstallKeyGuard()) { Write-Log 'Не удалось включить перехват клавиш' }
