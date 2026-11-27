@@ -4975,7 +4975,7 @@ function Set-HudLettering($Label, $Picture, [string]$File) {
           <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
-        <Viewbox x:Name="DisciplineTip" Grid.Column="0" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="0,0,40,28" IsHitTestVisible="False" Visibility="Collapsed">
+        <Viewbox x:Name="DisciplineTip" Grid.Column="0" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="0,0,40,42" IsHitTestVisible="False" Visibility="Collapsed">
           <Border Width="610" Height="150" CornerRadius="12" BorderBrush="#26B7C1CB" BorderThickness="1">
             <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#ED202831" Offset="0"/><GradientStop Color="#E812171D" Offset="1"/></LinearGradientBrush></Border.Background>
             <Grid>
