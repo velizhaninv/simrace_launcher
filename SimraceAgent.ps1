@@ -32,6 +32,8 @@ $script:WaitTitles = @{ update = 'Обновление'; lock = 'Блокиро�
 $script:LauncherReport = $null      # последний отчёт лаунчера: игра, сеанс, громкость
 $script:VolumeCmd = $null           # громкость с управляющего компьютера: лаунчер заберёт её при следующем опросе
 $script:EndSessionCmd = $null       # команда для текущего сеанса, пока лаунчер не подтвердит закрытие
+$script:StartSessionCmd = $null
+$script:StartSessionError = ''
 $script:MinimizeCmd = $null
 $script:MinimizeError = ''
 $script:SteamJob = $null
@@ -339,6 +341,11 @@ function Update-AgentState {
         $script:MinimizeError = 'Лаунчер не подтвердил сворачивание.'
         Write-Log $script:MinimizeError
     }
+    if ($script:StartSessionCmd -and [datetime]::UtcNow.Ticks -ge [long]$script:StartSessionCmd.expires) {
+        $script:StartSessionCmd = $null
+        $script:StartSessionError = 'Лаунчер не подтвердил начало сеанса.'
+        Write-Log $script:StartSessionError
+    }
     Update-WaitingUpdate
     if ($script:SteamJob) { Update-SteamMaintenance }
     if ($script:State -ne 'updating' -or -not $script:UpdateProcess -or -not $script:UpdateProcess.HasExited) { return }
@@ -404,6 +411,7 @@ function Request-LauncherRestart {
 # Чем занят кокпит. Пустая строка: свободен.
 # Ограничитель один: сеанс в лаунчере. Сеанс завершён — можно обновлять.
 function Get-BusyReason {
+    if ($script:StartSessionCmd) { return 'начинается сеанс' }
     if ($script:EndSessionCmd) { return 'завершается сеанс' }
     if ($script:LauncherBusy -and ((Get-Date) - $script:LauncherSeen).TotalSeconds -lt 15) { return 'идёт сеанс' }
     return ''
@@ -878,6 +886,9 @@ function Test-AdminSource([System.Net.IPAddress]$Remote) {
 }
 
 function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
+    if ($script:StartSessionCmd -and $Request.action -in 'update', 'lock', 'unlock', 'reboot', 'shutdown', 'steam-games') {
+        return @{ ok = $false; error = 'Дождись подтверждения начала сеанса.' }
+    }
     switch ([string]$Request.action) {
         'status' {
             $filter = Get-UwfFilter
@@ -890,6 +901,8 @@ function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
                 usedMb = $data.usedMb; freeMb = $data.freeMb; pages = @($data.pages); busy = Get-BusyReason
                 pending = $(if ($script:State -eq 'waiting-idle') { $script:WaitAction } else { '' })
                 endingSession = [bool]$script:EndSessionCmd
+                startingSession = [bool]$script:StartSessionCmd
+                startSessionError = $script:StartSessionError
                 launcherMinimizing = [bool]$script:MinimizeCmd
                 launcherMinimized = [bool]($script:LauncherReport.launcherMinimized -and ((Get-Date) - $script:LauncherSeen).TotalSeconds -lt 15)
                 minimizeError = $script:MinimizeError
@@ -902,12 +915,39 @@ function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
             $days = [math]::Max(1, [math]::Min(31, [int]$(if ($Request.days) { $Request.days } else { 31 })))
             return @{ ok = $true; computer = $env:COMPUTERNAME; records = @(Get-StatLines $days) }
         }
+        'start-session' {
+            if (-not (Test-AdminSource $Remote)) {
+                return @{ ok = $false; error = "Команда принимается только с $($script:AdminComputer)." }
+            }
+            if ($script:SteamJob -or $script:EndSessionCmd -or $script:State -ne 'idle' -or (Get-Pending)) {
+                return @{ ok = $false; error = 'Кокпит выполняет обслуживание или другую команду.' }
+            }
+            if (-not $script:LauncherReport -or ((Get-Date) - $script:LauncherSeen).TotalSeconds -ge 15) {
+                return @{ ok = $false; error = 'Лаунчер на кокпите не отвечает.' }
+            }
+            if (-not $script:LauncherReport.PSObject.Properties['supportsSessionStart']) {
+                return @{ ok = $false; error = 'Обнови лаунчер на этом кокпите.' }
+            }
+            if (-not $script:LauncherReport.supportsSessionStart) {
+                return @{ ok = $false; error = 'Учёт сеансов отключён на этом кокпите.' }
+            }
+            if ($script:StartSessionCmd) { return @{ ok = $true; startingSession = $true } }
+            if ($script:LauncherReport.session) {
+                return @{ ok = $true; alreadyStarted = $true }
+            }
+            if ($script:LauncherReport.game) { return @{ ok = $false; error = 'На кокпите уже запущена игра.' } }
+            $script:StartSessionCmd = @{ id = [guid]::NewGuid().ToString('N'); expires = [string]([datetime]::UtcNow.AddSeconds(30).Ticks) }
+            $script:StartSessionError = ''
+            Write-Log "Запрос начала сеанса с $Remote"
+            return @{ ok = $true; startingSession = $true }
+        }
         'end-session' {
             if (-not (Test-AdminSource $Remote)) {
                 Write-Log "Отказано: завершение сеанса с $Remote, а не с $($script:AdminComputer)"
                 return @{ ok = $false; error = "Команда принимается только с $($script:AdminComputer)." }
             }
             if ($script:EndSessionCmd) { return @{ ok = $true; endingSession = $true } }
+            if ($script:StartSessionCmd) { return @{ ok = $false; error = 'Дождись подтверждения начала сеанса.' } }
             if ('idle', 'waiting-idle' -notcontains $script:State) {
                 return @{ ok = $false; error = 'Кокпит уже выполняет другую команду.' }
             }
@@ -930,7 +970,7 @@ function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
                 return @{ ok = $false; error = "Команда принимается только с $($script:AdminComputer)." }
             }
             if ($script:SteamJob) { return @{ ok = $true; state = $script:State } }
-            if ($script:State -ne 'idle' -or (Get-Pending)) { return @{ ok = $false; error = 'Кокпит уже выполняет другую команду.' } }
+            if ($script:StartSessionCmd -or $script:State -ne 'idle' -or (Get-Pending)) { return @{ ok = $false; error = 'Кокпит уже выполняет другую команду.' } }
             $report = $script:LauncherReport
             if (-not $report -or ((Get-Date) - $script:LauncherSeen).TotalSeconds -ge 15) {
                 return @{ ok = $false; error = 'Лаунчер на кокпите не отвечает.' }
@@ -1048,6 +1088,9 @@ function Test-Token($Request) {
 }
 
 function Invoke-Request($Request) {
+    if ($script:StartSessionCmd -and $Request.action -in 'update', 'uwf', 'decide', 'reboot', 'shutdown') {
+        throw 'Дождись подтверждения начала сеанса.'
+    }
     if ($script:SteamJob -and $Request.action -in 'update', 'uwf', 'decide', 'reboot', 'shutdown') {
         throw 'Идёт обновление игр Steam.'
     }
@@ -1064,6 +1107,12 @@ function Invoke-Request($Request) {
             if ($script:EndSessionCmd -and [string]$Request.endSessionAck -eq $script:EndSessionCmd.id) {
                 Complete-EndSession ([string]$Request.endSessionError)
             }
+            if ($script:StartSessionCmd -and [string]$Request.startSessionAck -eq $script:StartSessionCmd.id) {
+                $script:StartSessionCmd = $null
+                $script:StartSessionError = [string]$Request.startSessionError
+                Write-Log $(if ($script:StartSessionError) { $script:StartSessionError } else { 'Лаунчер подтвердил начало сеанса' })
+            }
+            elseif ($Request.session -and -not $Request.startSessionError) { $script:StartSessionError = '' }
             if ($script:MinimizeCmd -and [string]$Request.minimizeAck -eq $script:MinimizeCmd.id) {
                 $script:MinimizeCmd = $null
                 $script:MinimizeError = [string]$Request.minimizeError
@@ -1072,6 +1121,7 @@ function Invoke-Request($Request) {
             elseif ($Request.launcherMinimized) { $script:MinimizeError = '' }
             $filter = Get-UwfFilter
             return @{ ok = $true; state = $script:State; message = $script:Message; updateOk = $script:UpdateOk; uwfNow = [bool]($filter -and $filter.CurrentEnabled); version = Get-InstalledVersion; volume = $script:VolumeCmd; endSession = $script:EndSessionCmd; minimizeLauncher = $script:MinimizeCmd
+                startSession = $script:StartSessionCmd
                 steamMaintenance = $(if ($script:SteamJob) { @{ id = $script:SteamJob.id; phase = $script:SteamJob.phase } } else { $null }) }
         }
         'overlay' { return $script:OverlayData }

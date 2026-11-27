@@ -40,7 +40,7 @@
   .vol:hover { background:var(--soft); }
   .vol:disabled { opacity:.3; cursor:default; }
   .status { color:var(--muted); margin:12px 2px; min-height:20px; }
-  .actions { display:grid; grid-template-columns:repeat(9, minmax(0, 1fr)); gap:10px; }
+  .actions { display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:10px; }
   .btn { height:46px; border-radius:10px; border:1px solid #2e3135; background:var(--soft); font-weight:600; }
   .btn:hover { border-color:var(--accent); }
   .btn.primary { background:#d23f0d; border-color:#d23f0d; }
@@ -73,6 +73,7 @@
     <span class="title">Кокпиты SIMRACE</span>
     <span class="note">Выбрать:</span>
     <button class="link" data-select="online">все на связи</button>
+    <button class="link" data-select="offline" title="Кокпиты, которые не отвечают по сети">все выключенные</button>
     <button class="link" data-select="old">устаревшие</button>
     <button class="link" data-select="none">снять выбор</button>
     <span class="grow"></span>
@@ -91,6 +92,7 @@
     <button class="btn" data-action="steam-games">Обновить игры Steam</button>
     <button class="btn" data-action="minimize-launcher">Свернуть лаунчер</button>
     <button class="btn danger" data-action="end-session">Завершить сеанс</button>
+    <button class="btn" data-action="start-session">Начать сеанс</button>
     <button class="btn" data-action="lock">Заблокировать</button>
     <button class="btn danger" data-action="unlock">Разблокировать</button>
     <button class="btn" data-action="reboot">Перезагрузить</button>
@@ -124,6 +126,7 @@ const COMMANDS = {
   update:   { verb: 'Обновить лаунчер на', note: 'Защита UWF будет выключена на время обновления и включена обратно, компьютеры перезагрузятся.', done: 'обновятся' },
   'steam-games': { verb: 'Обновить игры Steam на', note: 'Занятые кокпиты пропустятся. Свободные перезагрузятся для обновления игр и возврата защиты.', immediate: true },
   'end-session': { verb: 'Завершить сеанс на', note: 'Запущенная игра закроется. Уже поставленная в очередь команда продолжится после завершения.', immediate: true },
+  'start-session': { verb: 'Начать сеанс на', note: 'На свободных кокпитах запустится таймер. Уже начатые сеансы продолжатся с прежним временем.', immediate: true },
   'minimize-launcher': { verb: 'Свернуть лаунчер на', note: 'Лаунчер свернётся сразу. Текущий сеанс и запущенная игра продолжатся.', immediate: true },
   lock:     { verb: 'Заблокировать', note: 'Включится защита UWF, компьютеры перезагрузятся.', done: 'заблокируются' },
   unlock:   { verb: 'РАЗБЛОКИРОВАТЬ', note: 'Защита выключится. Пока она выключена, всё, что сделают на компьютере, сохранится. Не забудь заблокировать обратно.', done: 'разблокируются' },
@@ -208,6 +211,8 @@ function render() {
     else if (d.minimizeError) { now = d.minimizeError; nowColor = '#ff6a55'; }
     else if (d.launcherMinimized) { now = now === 'свободен' ? 'лаунчер свёрнут' : `${now} · лаунчер свёрнут`; }
     if (d.endingSession) { now = 'завершается сеанс'; nowColor = 'var(--amber)'; }
+    else if (d.startingSession) { now = 'начинается сеанс'; nowColor = 'var(--amber)'; }
+    else if (d.startSessionError) { now = d.startSessionError; nowColor = '#ff6a55'; }
     if (d.message && d.updateOk === false) { now = d.message; nowColor = '#ff6a55'; }
     rows.push(`<tr>
       <td><input type="checkbox" data-name="${name}" ${checked}></td>
@@ -336,6 +341,7 @@ document.querySelectorAll('[data-select]').forEach(b => b.onclick = () => {
   for (const n of NAMES) {
     const d = state.rows[n];
     if (b.dataset.select === 'online' && d && d.ok) selected.add(n);
+    if (b.dataset.select === 'offline' && (!d || !d.ok)) selected.add(n);
     if (b.dataset.select === 'old' && d && d.ok && state.latest && d.version !== state.latest) selected.add(n);
   }
   render();

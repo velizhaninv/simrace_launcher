@@ -2277,7 +2277,7 @@ function Initialize-HolidayDecor {
             [System.Windows.Controls.Canvas]::SetLeft($lamp, $fraction * $strip.Width)
             [System.Windows.Controls.Canvas]::SetTop($lamp, 2 + 76 * $section * (1 - $section))
             [void]$strip.Canvas.Children.Add($lamp)
-            $pulse = New-LedAnimation 0.4 3 ($i % 4)
+            $pulse = New-LedAnimation 0.18 2.4 (($i % 6) * 0.45)
             [void]$script:HolidayItems.Add(@{ Target = $lamp; Property = [System.Windows.UIElement]::OpacityProperty; Animation = $pulse; Snow = $false })
         }
     }
@@ -2287,7 +2287,7 @@ function Initialize-HolidayDecor {
 function Update-HolidayAnimations {
     if (-not $script:HolidayItems) { return }
     $active = $Window.WindowState -ne 'Minimized' -and -not $script:Session -and [System.Windows.SystemParameters]::ClientAreaAnimation
-    $snow = $active -and $script:TimerState -eq 'idle'
+    $snow = $active
     if ($script:HolidayActive -eq $active -and $script:HolidaySnowActive -eq $snow) { return }
     $script:HolidayActive = $active
     $script:HolidaySnowActive = $snow
@@ -2317,6 +2317,7 @@ function Update-TimerLayout {
 
 function Start-ClubSession {
     if ($script:RemoteSessionEnd -or $script:SteamMaintenance) { return }
+    $script:StartSessionError = ''
     $script:TimerStart = Get-Date
     $script:TimerResume = $script:TimerStart
     $script:TimerAccum = [TimeSpan]::Zero
@@ -2351,7 +2352,6 @@ function Stop-ClubSession([switch]$Confirmed) {
     $active = Get-SessionElapsed
     $total = Format-Elapsed $active
     Add-StatRecord @{ kind = 'session'; start = $script:TimerStart.ToString('o'); minutes = [Math]::Round($active.TotalMinutes, 1); wallMinutes = [Math]::Round(((Get-Date) - $script:TimerStart).TotalMinutes, 1) }
-    $TxtLastSession.Text = "Прошлый сеанс: $total, начат в $($script:TimerStart.ToString('HH:mm'))"
     Write-Log "Сеанс завершён: $total"
     $script:TimerState = 'idle'
     $script:TimerAccum = [TimeSpan]::Zero
@@ -3797,6 +3797,8 @@ $script:VolumeAck = ''
 $script:RemoteSessionEnd = $null
 $script:RemoteSessionAck = ''
 $script:RemoteSessionError = ''
+$script:StartSessionAck = ''
+$script:StartSessionError = ''
 $script:MinimizeAck = ''
 $script:MinimizeError = ''
 $script:SteamMaintenance = $null
@@ -3854,6 +3856,27 @@ function Update-RemoteSessionEnd($Command) {
     }
 }
 
+function Update-RemoteSessionStart($Command) {
+    $id = [string]$Command.id
+    if (-not $id -or $id -eq $script:StartSessionAck) { return }
+    $expires = 0L
+    if (-not [long]::TryParse([string]$Command.expires, [ref]$expires) -or [datetime]::UtcNow.Ticks -ge $expires) { return }
+    $script:StartSessionAck = $id
+    $script:StartSessionError = ''
+    try {
+        if ($script:Config.requireSession -eq $false) { throw 'Учёт сеансов отключён.' }
+        if ($script:SteamMaintenance -or $script:RemoteSessionEnd) { throw 'Кокпит выполняет другую команду.' }
+        if ($script:TimerState -ne 'idle') { return }
+        if ($script:Session) { throw 'На кокпите уже запущена игра.' }
+        Start-ClubSession
+        if ($script:TimerState -ne 'running') { throw 'Лаунчер не начал сеанс.' }
+    }
+    catch {
+        $script:StartSessionError = "Не удалось начать сеанс: $($_.Exception.Message)"
+        Write-Log $script:StartSessionError
+    }
+}
+
 function Update-RemoteLauncherMinimize($Command) {
     $id = [string]$Command.id
     if (-not $id -or $id -eq $script:MinimizeAck) { return }
@@ -3897,6 +3920,7 @@ function Update-AgentReport {
     $status = Get-AgentShared 'Status'
     if ($status) { Update-SteamMaintenanceWindow $status.steamMaintenance }
     Update-RemoteSessionEnd $status.endSession
+    Update-RemoteSessionStart $status.startSession
     Update-RemoteLauncherMinimize $status.minimizeLauncher
     if ($status -and $status.volume -and [string]$status.volume.id -ne $script:VolumeAck -and $script:AudioReady) {
         $command = $status.volume
@@ -3927,6 +3951,9 @@ function Update-AgentReport {
         endSessionTarget = Get-EndSessionTarget
         endSessionAck = $script:RemoteSessionAck
         endSessionError = $script:RemoteSessionError
+        supportsSessionStart = [bool]($script:Config.requireSession -ne $false)
+        startSessionAck = $script:StartSessionAck
+        startSessionError = $script:StartSessionError
         launcherMinimized = [bool]($script:ServiceMode -and $Window.WindowState -eq 'Minimized')
         minimizeAck = $script:MinimizeAck
         minimizeError = $script:MinimizeError
@@ -4186,6 +4213,22 @@ function Set-HudLettering($Label, $Picture, [string]$File) {
     </LinearGradientBrush>
     <FontFamily x:Key="MenuFont">Segoe UI Semibold, Segoe UI</FontFamily>
     <FontFamily x:Key="DisplayFont">Segoe UI</FontFamily>
+
+    <Style x:Key="QrSnowCap" TargetType="Path">
+      <Setter Property="Data" Value="M0,12 C5,9 9,11 12,9 C17,2 27,3 34,7 C40,9 43,4 49,5 C58,-1 70,2 75,7 C82,10 87,6 93,8 C100,8 105,10 110,12 L110,15 L0,15 Z"/>
+      <Setter Property="Stretch" Value="Fill"/>
+      <Setter Property="Width" Value="110"/>
+      <Setter Property="Height" Value="15"/>
+      <Setter Property="IsHitTestVisible" Value="False"/>
+      <Setter Property="Fill">
+        <Setter.Value>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#FFFFFF" Offset="0"/>
+            <GradientStop Color="#D6E7F0" Offset="1"/>
+          </LinearGradientBrush>
+        </Setter.Value>
+      </Setter>
+    </Style>
 
     <Style x:Key="MenuHeading" TargetType="TextBlock">
       <Setter Property="FontFamily" Value="{DynamicResource MenuFont}"/>
@@ -4483,13 +4526,14 @@ function Set-HudLettering($Label, $Picture, [string]$File) {
             <Border x:Name="EquipmentBox" CornerRadius="2" BorderThickness="1" BorderBrush="#55FFFFFF" Background="#FF1B191D" Padding="9,0">
               <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/><ColumnDefinition Width="10"/></Grid.ColumnDefinitions>
-                <Viewbox Width="20" Height="20" HorizontalAlignment="Left" VerticalAlignment="Center">
-                  <Canvas Width="24" Height="24">
-                    <Ellipse Width="24" Height="24" Fill="{StaticResource HudWhite}" Stroke="{StaticResource HudInk}" StrokeThickness="2"/>
-                    <Ellipse Canvas.Left="4.5" Canvas.Top="4.5" Width="15" Height="15" Stroke="{StaticResource HudInk}" StrokeThickness="2"/>
-                    <Ellipse Canvas.Left="9.5" Canvas.Top="9.5" Width="5" Height="5" Fill="{StaticResource HudInk}"/>
-                    <Path Data="M5,10 L10,12 M14,12 L19,10 M12,14 L12,19" Stroke="{StaticResource HudInk}" StrokeThickness="2"/>
-                  </Canvas>
+                <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
+                  <Grid Width="24" Height="24">
+                    <Ellipse Margin="2" Stroke="{StaticResource HudWhite}" StrokeThickness="2" Fill="Transparent"/>
+                    <Path Data="M3.5,8 L9.5,11 M20.5,8 L14.5,11 M12,15 V22"
+                          Stroke="{StaticResource HudWhite}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                    <Ellipse Width="6" Height="6" HorizontalAlignment="Center" VerticalAlignment="Center"
+                             Stroke="{StaticResource HudWhite}" StrokeThickness="2" Fill="#1B191D"/>
+                  </Grid>
                 </Viewbox>
                 <ContentPresenter Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 <Path Grid.Column="2" Data="M1,0 L5,4 L1,8" Stroke="{StaticResource HudPink}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Right" VerticalAlignment="Center"/>
@@ -4631,6 +4675,12 @@ function Set-HudLettering($Label, $Picture, [string]$File) {
       </Border>
     </Border>
 
+    <Image x:Name="HolidayBranchLeft" Width="360" Height="240" HorizontalAlignment="Left" VerticalAlignment="Top"
+           Stretch="Uniform" Opacity="0.8" IsHitTestVisible="False"/>
+    <Image x:Name="HolidayBranchRight" Width="360" Height="240" HorizontalAlignment="Right" VerticalAlignment="Top"
+           Stretch="Uniform" Opacity="0.8" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
+      <Image.RenderTransform><ScaleTransform ScaleX="-1"/></Image.RenderTransform>
+    </Image>
     <Canvas x:Name="HolidaySnow" IsHitTestVisible="False" ClipToBounds="True"/>
     <Canvas x:Name="HolidayGarland" Height="28" VerticalAlignment="Top" IsHitTestVisible="False" ClipToBounds="True"/>
 
@@ -4808,8 +4858,8 @@ function Set-HudLettering($Label, $Picture, [string]$File) {
         <Button x:Name="BtnScrollRight" Content="›" Style="{StaticResource ScrollArrow}" HorizontalAlignment="Right" Margin="0,0,6,0" Visibility="Collapsed"/>
         <Grid x:Name="SessionStart" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Visibility="Collapsed">
           <Viewbox Stretch="Uniform" StretchDirection="DownOnly" Margin="10" HorizontalAlignment="Center" VerticalAlignment="Center">
-            <Grid Width="930" Height="370">
-              <Border Margin="115,5" Background="#F512161B" BorderBrush="#66D6C494" BorderThickness="1" CornerRadius="18">
+            <Grid Width="740" Height="350">
+              <Border Margin="20,5" Background="#F512161B" BorderBrush="#66D6C494" BorderThickness="1" CornerRadius="18">
                 <Grid>
                   <Canvas x:Name="WelcomeGarland" Height="26" VerticalAlignment="Top" IsHitTestVisible="False"/>
                   <StackPanel Margin="50,29,50,24">
@@ -4833,12 +4883,9 @@ function Set-HudLettering($Label, $Picture, [string]$File) {
                         <Image x:Name="StartArt" Visibility="Collapsed"/>
                       </Grid>
                     </Button>
-                    <TextBlock x:Name="TxtLastSession" FontSize="14" Foreground="{StaticResource Soft}" HorizontalAlignment="Center" Margin="0,7,0,0"/>
                   </StackPanel>
                 </Grid>
               </Border>
-              <Image x:Name="WelcomeTreeLeft" Width="163" Height="245" HorizontalAlignment="Left" VerticalAlignment="Bottom" Stretch="Uniform" IsHitTestVisible="False"/>
-              <Image x:Name="WelcomeTreeRight" Width="136" Height="204" HorizontalAlignment="Right" VerticalAlignment="Bottom" Stretch="Uniform" IsHitTestVisible="False"/>
             </Grid>
           </Viewbox>
         </Grid>
@@ -4991,7 +5038,11 @@ function Set-HudLettering($Label, $Picture, [string]$File) {
             <TextBlock Text="8 кокпитов, 10:00–22:00" FontSize="15" Foreground="{StaticResource Muted}" TextAlignment="Right"/>
           </StackPanel>
           <StackPanel Width="126" Margin="0,0,18,0">
-            <Image x:Name="QrTelegram" Width="92" Height="92" Margin="0,0,0,7"/>
+            <Grid Width="110" Margin="0,0,0,7">
+              <Grid.RowDefinitions><RowDefinition Height="19"/><RowDefinition Height="92"/></Grid.RowDefinitions>
+              <Path Style="{StaticResource QrSnowCap}" VerticalAlignment="Top"/>
+              <Image x:Name="QrTelegram" Grid.Row="1" Width="92" Height="92"/>
+            </Grid>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
               <Viewbox Width="15" Height="15" Margin="0,0,6,0"><Canvas Width="24" Height="24">
                 <Ellipse Width="24" Height="24" Fill="{StaticResource Accent}"/>
@@ -5002,7 +5053,11 @@ function Set-HudLettering($Label, $Picture, [string]$File) {
             <TextBlock Text="Новости и турниры" FontSize="13" Foreground="{StaticResource Muted}" TextAlignment="Center"/>
           </StackPanel>
           <StackPanel Width="126">
-            <Image x:Name="QrSite" Width="92" Height="92" Margin="0,0,0,7"/>
+            <Grid Width="110" Margin="0,0,0,7">
+              <Grid.RowDefinitions><RowDefinition Height="19"/><RowDefinition Height="92"/></Grid.RowDefinitions>
+              <Path Style="{StaticResource QrSnowCap}" VerticalAlignment="Top"/>
+              <Image x:Name="QrSite" Grid.Row="1" Width="92" Height="92"/>
+            </Grid>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
               <Viewbox Width="15" Height="15" Margin="0,0,6,0"><Canvas Width="24" Height="24">
                 <Ellipse Canvas.Left="2" Canvas.Top="2" Width="20" Height="20" Stroke="{StaticResource Accent}" StrokeThickness="2"/>
@@ -5434,13 +5489,13 @@ try {
 
     $Window = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
     foreach ($name in 'BackgroundImage', 'TxtVersion', 'PcBadge', 'RunPcNumber', 'UpdateToast', 'TxtUpdateToast', 'BtnUpdateToastClose', 'BtnUpdateToastOpen', 'TxtUpdateTile', 'BottomRow', 'FactBox', 'TxtFact', 'LogoHost', 'LogoImage', 'LogoText', 'LogoLettering', 'OriginalLogo', 'FeatureBox', 'ToolsPanel',
-                      'HolidaySnow', 'HolidayGarland', 'WelcomeGarland', 'WelcomeTreeLeft', 'WelcomeTreeRight', 'TxtWelcomeCockpit', 'SunsetShade', 'WelcomeArt', 'WelcomeLabel', 'GameShortcutHint', 'StartArt', 'StartLabel', 'InfoLabel', 'InfoTitleArt', 'EquipmentDetails',
+                      'HolidaySnow', 'HolidayGarland', 'WelcomeGarland', 'HolidayBranchLeft', 'HolidayBranchRight', 'TxtWelcomeCockpit', 'SunsetShade', 'WelcomeArt', 'WelcomeLabel', 'GameShortcutHint', 'StartArt', 'StartLabel', 'InfoLabel', 'InfoTitleArt', 'EquipmentDetails',
                       'HeaderTools', 'TxtComputer', 'TxtClock', 'TilesHost', 'TileScroller', 'BtnScrollLeft', 'BtnScrollRight', 'RowsPanel', 'TxtEmpty', 'TxtSelected', 'TxtHint',
                       'DashHost', 'DashImage', 'LedCanvas', 'QrTelegram', 'QrSite',
                       'Overlay', 'WaitSpinner', 'OverlayLine', 'BtnOverlayCorner', 'TxtOverlayTitle', 'TxtOverlayText', 'BtnOverlay', 'AdminPanel', 'AdminUserInput', 'PasswordInput',
                       'TxtAdminError', 'BtnExit', 'BtnCancel', 'TxtAdminTitle', 'BtnMinimizeLauncher', 'TxtUwfState', 'AdminLogin', 'AdminMenu', 'AdminConfirm', 'BtnAdminLogin', 'BtnAdminUpdate', 'BtnAdminUwf', 'BtnAdminSettings', 'BtnAdminUwfPanel', 'BtnAdminReboot', 'TxtAdminNote', 'BtnAdminClose', 'TxtConfirmTitle', 'TxtConfirmText', 'BtnConfirmOk', 'BtnConfirmCancel', 'DecisionPanel', 'TxtDecisionText', 'BtnDecideLock', 'BtnDecideKeep',
                       'DashOffImage', 'DashLive', 'SheenHost', 'TxtDashTimer', 'TxtDashStart', 'TxtDashState', 'TxtDashText', 'TxtDashPosition', 'TxtDashLap', 'SessionStrip', 'TxtStripTime', 'TxtStripStart', 'BtnPause', 'BtnEndSession',
-                      'SessionStart', 'BtnStartSession', 'TxtLastSession', 'StatusStrip', 'BtnStatusLang', 'NetBox', 'IconNet', 'TxtNet', 'StatusLinks', 'LampUwf', 'AxesCard', 'BarWheel', 'BarThrottle', 'BarBrake', 'BarClutch', 'TxtAxesRaw', 'SessionFields', 'BtnAdminShutdown', 'OverlayStrip', 'BarOverlay', 'TxtOverlayFree', 'BtnRestartLauncher', 'BtnAdminTaskMgr', 'BtnAdminSteam', 'BtnAdminFleet', 'IconPause', 'LockBox', 'IconLock', 'LampLock', 'LampCaps', 'TxtAdminUwf', 'IconAdminUwf', 'ImgRunning', 'SystemMenu', 'LampSysUwf', 'TxtSysUwf', 'BarSysOverlay', 'TxtSysOverlay', 'LampSysPage', 'TxtSysPage', 'InfoPanel', 'TxtInfoTitle', 'TxtInfoText', 'BtnInfoOk', 'NoticePanel', 'TxtNoticeGame', 'TxtNoticeText', 'BtnNoticeOk', 'BtnLayout', 'GameBar', 'SelectedInfo', 'TxtGameRunning', 'BtnResumeGame', 'BtnQuitGame') {
+                      'SessionStart', 'BtnStartSession', 'StatusStrip', 'BtnStatusLang', 'NetBox', 'IconNet', 'TxtNet', 'StatusLinks', 'LampUwf', 'AxesCard', 'BarWheel', 'BarThrottle', 'BarBrake', 'BarClutch', 'TxtAxesRaw', 'SessionFields', 'BtnAdminShutdown', 'OverlayStrip', 'BarOverlay', 'TxtOverlayFree', 'BtnRestartLauncher', 'BtnAdminTaskMgr', 'BtnAdminSteam', 'BtnAdminFleet', 'IconPause', 'LockBox', 'IconLock', 'LampLock', 'LampCaps', 'TxtAdminUwf', 'IconAdminUwf', 'ImgRunning', 'SystemMenu', 'LampSysUwf', 'TxtSysUwf', 'BarSysOverlay', 'TxtSysOverlay', 'LampSysPage', 'TxtSysPage', 'InfoPanel', 'TxtInfoTitle', 'TxtInfoText', 'BtnInfoOk', 'NoticePanel', 'TxtNoticeGame', 'TxtNoticeText', 'BtnNoticeOk', 'BtnLayout', 'GameBar', 'SelectedInfo', 'TxtGameRunning', 'BtnResumeGame', 'BtnQuitGame') {
         Set-Variable -Name $name -Value $Window.FindName($name) -Scope Script
     }
 
@@ -5461,8 +5516,8 @@ try {
 
     # Шрифты приборки лежат в папке лаунчера, устанавливать их не нужно
     $fontsUri = New-Object System.Uri((Join-Path $script:Root 'fonts') + '\')
-    [void](Set-ImageFile $WelcomeTreeLeft 'hud\christmas-tree.png')
-    [void](Set-ImageFile $WelcomeTreeRight 'hud\christmas-tree.png')
+    [void](Set-ImageFile $HolidayBranchLeft 'hud\fir-corner.png')
+    [void](Set-ImageFile $HolidayBranchRight 'hud\fir-corner.png')
     $script:DashFont = New-Object System.Windows.Media.FontFamily($fontsUri, './#Barlow Medium')
     # Race Position: номер компьютера из имени, например simrace-2 это 2
     $number = [regex]::Match($env:COMPUTERNAME, '(\d+)$')

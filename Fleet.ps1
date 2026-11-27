@@ -144,6 +144,7 @@ $script:QueryScript = {
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
         <TextBlock Text="Выбрать:" Foreground="#7C8085" FontSize="15" VerticalAlignment="Center" Margin="2,0,6,0"/>
         <Button x:Name="BtnSelectAll" Content="все на связи" Style="{StaticResource Link}"/>
+        <Button x:Name="BtnSelectOffline" Content="все выключенные" Style="{StaticResource Link}" ToolTip="Выбрать кокпиты, которые не отвечают по сети"/>
         <Button x:Name="BtnSelectOld" Content="устаревшие" Style="{StaticResource Link}"/>
         <Button x:Name="BtnSelectNone" Content="снять выбор" Style="{StaticResource Link}"/>
       </StackPanel>
@@ -156,6 +157,7 @@ $script:QueryScript = {
         <Button x:Name="BtnUpdateGames" Content="Обновить игры Steam" Style="{StaticResource Btn}" ToolTip="Обновить игры Steam на свободных выбранных кокпитах"/>
         <Button x:Name="BtnMinimizeLaunchers" Content="Свернуть лаунчер" Style="{StaticResource Btn}" ToolTip="Свернуть окно лаунчера на отмеченных кокпитах"/>
         <Button x:Name="BtnEndSessions" Content="Завершить сеанс" Style="{StaticResource Danger}" ToolTip="Закрыть игру и завершить сеанс на отмеченных кокпитах"/>
+        <Button x:Name="BtnStartSessions" Content="Начать сеанс" Style="{StaticResource Btn}" ToolTip="Начать сеанс на выбранных свободных кокпитах"/>
         <Button x:Name="BtnLock" Content="Заблокировать" Style="{StaticResource Btn}"/>
         <Button x:Name="BtnUnlock" Content="Разблокировать" Style="{StaticResource Danger}"/>
         <Button x:Name="BtnReboot" Content="Перезагрузить" Style="{StaticResource Btn}"/>
@@ -176,7 +178,7 @@ $script:QueryScript = {
 </Window>
 '@
 $Window = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
-foreach ($name in 'TxtLatest', 'TxtStatus', 'BtnUpdate', 'BtnUpdateGames', 'BtnMinimizeLaunchers', 'BtnEndSessions', 'BtnLock', 'BtnUnlock', 'BtnReboot', 'BtnShutdown', 'BtnWake', 'BtnStats', 'BtnSelectOld', 'BtnSelectAll', 'BtnSelectNone', 'BtnRefresh', 'Rows', 'HeaderHost', 'RowsScroll') {
+foreach ($name in 'TxtLatest', 'TxtStatus', 'BtnUpdate', 'BtnUpdateGames', 'BtnMinimizeLaunchers', 'BtnEndSessions', 'BtnStartSessions', 'BtnLock', 'BtnUnlock', 'BtnReboot', 'BtnShutdown', 'BtnWake', 'BtnStats', 'BtnSelectOld', 'BtnSelectOffline', 'BtnSelectAll', 'BtnSelectNone', 'BtnRefresh', 'Rows', 'HeaderHost', 'RowsScroll') {
     Set-Variable -Name $name -Value $Window.FindName($name) -Scope Script
 }
 
@@ -541,6 +543,14 @@ function Show-Result($Row, $Answer, [string]$Latest) {
         $text = 'завершается сеанс'
         $color = '#FFB020'
     }
+    elseif ($data.startingSession) {
+        $text = 'начинается сеанс'
+        $color = '#FFB020'
+    }
+    elseif ($data.startSessionError) {
+        $text = [string]$data.startSessionError
+        $color = '#FF6A55'
+    }
     if ($data.message -and $data.updateOk -eq $false) {
         $text = [string]$data.message
         $color = '#FF6A55'
@@ -560,7 +570,7 @@ function Start-Query([string[]]$Names, [string]$Line, [bool]$WithVersion, [scrip
     $ps = [powershell]::Create()
     [void]$ps.AddScript($script:QueryScript).AddArgument($Names).AddArgument($script:Port).AddArgument($Line).AddArgument($(if ($WithVersion) { $script:VersionUrl } else { '' })).AddArgument($Lines)
     $script:Running = @{ Ps = $ps; Async = $ps.BeginInvoke(); Done = $Done }
-    foreach ($button in $BtnRefresh, $BtnUpdate, $BtnUpdateGames, $BtnMinimizeLaunchers, $BtnEndSessions, $BtnLock, $BtnUnlock, $BtnReboot, $BtnShutdown) { $button.IsEnabled = $false }
+    foreach ($button in $BtnRefresh, $BtnUpdate, $BtnUpdateGames, $BtnMinimizeLaunchers, $BtnStartSessions, $BtnEndSessions, $BtnLock, $BtnUnlock, $BtnReboot, $BtnShutdown) { $button.IsEnabled = $false }
     return $true
 }
 
@@ -568,7 +578,7 @@ function Update-Query {
     if (-not $script:Running -or -not $script:Running.Async.IsCompleted) { return }
     $job = $script:Running
     $script:Running = $null
-    foreach ($button in $BtnRefresh, $BtnUpdate, $BtnUpdateGames, $BtnMinimizeLaunchers, $BtnEndSessions, $BtnLock, $BtnUnlock, $BtnReboot, $BtnShutdown) { $button.IsEnabled = $true }
+    foreach ($button in $BtnRefresh, $BtnUpdate, $BtnUpdateGames, $BtnMinimizeLaunchers, $BtnStartSessions, $BtnEndSessions, $BtnLock, $BtnUnlock, $BtnReboot, $BtnShutdown) { $button.IsEnabled = $true }
     $output = $null
     try { $output = @($job.Ps.EndInvoke($job.Async))[0] } catch { $TxtStatus.Text = "Ошибка опроса: $_" }
     $job.Ps.Dispose()
@@ -591,6 +601,7 @@ $script:Commands = @{
     update = @{ Verb = 'Обновить лаунчер на'; Now = 'Обновить их сразу'; Note = 'Защита UWF будет выключена на время обновления и включена обратно, компьютеры перезагрузятся.'; Done = 'обновятся' }
     'steam-games' = @{ Verb = 'Обновить игры Steam на'; Note = 'Занятые кокпиты пропустятся. Свободные перезагрузятся для обновления игр и возврата защиты.'; Immediate = $true }
     'end-session' = @{ Verb = 'Завершить сеанс на'; Note = 'Запущенная игра закроется. Уже поставленная в очередь команда продолжится после завершения.'; Immediate = $true }
+    'start-session' = @{ Verb = 'Начать сеанс на'; Note = 'На свободных кокпитах запустится таймер. Уже начатые сеансы продолжатся с прежним временем.'; Immediate = $true }
     'minimize-launcher' = @{ Verb = 'Свернуть лаунчер на'; Note = 'Лаунчер свернётся сразу. Текущий сеанс и запущенная игра продолжатся.'; Immediate = $true }
     lock   = @{ Verb = 'Заблокировать'; Now = 'Заблокировать их сразу'; Note = 'Включится защита UWF, компьютеры перезагрузятся. Разблокировать можно только на месте, в панели администратора.'; Done = 'заблокируются' }
     unlock = @{ Verb = 'РАЗБЛОКИРОВАТЬ'; Now = 'Разблокировать их сразу'; Note = 'Защита UWF выключится, компьютеры перезагрузятся. Пока защита выключена, всё, что сделают на компьютере, сохранится. Не забудь заблокировать их обратно.'; Done = 'разблокируются' }
@@ -773,6 +784,7 @@ function Show-VolumePopup($Row, $Anchor) {
 $BtnRefresh.Add_Click({ Start-Refresh })
 $BtnUpdate.Add_Click({ Start-RemoteCommand 'update' })
 $BtnEndSessions.Add_Click({ Start-RemoteCommand 'end-session' })
+$BtnStartSessions.Add_Click({ Start-RemoteCommand 'start-session' })
 $BtnUpdateGames.Add_Click({ Start-RemoteCommand 'steam-games' })
 $BtnMinimizeLaunchers.Add_Click({ Start-RemoteCommand 'minimize-launcher' })
 $BtnLock.Add_Click({ Start-RemoteCommand 'lock' })
@@ -784,7 +796,8 @@ $BtnStats.Add_Click({
 $BtnShutdown.Add_Click({ Start-RemoteCommand 'shutdown' })
 $BtnUnlock.Add_Click({ Start-RemoteCommand 'unlock' })
 $BtnReboot.Add_Click({ Start-RemoteCommand 'reboot' })
-$BtnSelectAll.Add_Click({ foreach ($row in $script:RowMap.Values) { if ($row.Online) { $row.Check.IsChecked = $true } } })
+$BtnSelectAll.Add_Click({ foreach ($row in $script:RowMap.Values) { $row.Check.IsChecked = [bool]$row.Online } })
+$BtnSelectOffline.Add_Click({ foreach ($row in $script:RowMap.Values) { $row.Check.IsChecked = -not $row.Online } })
 $BtnSelectNone.Add_Click({ foreach ($row in $script:RowMap.Values) { $row.Check.IsChecked = $false } })
 $BtnSelectOld.Add_Click({
     foreach ($row in $script:RowMap.Values) { $row.Check.IsChecked = [bool]($row.Online -and $script:Latest -and $row.Version -ne $script:Latest) }
