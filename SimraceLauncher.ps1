@@ -1144,15 +1144,15 @@ function Start-AppTarget($App) {
 
 # Значки кнопок верхней панели
 $script:ToolIcons = @{
-    volume     = '<Path Data="M3,9 H7 L12,5 V19 L7,15 H3 Z" Fill="#C82F03"/><Path Data="M15.5,9 A4,4 0 0 1 15.5,15 M18,6.5 A8,8 0 0 1 18,17.5" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>'
-    headphones = '<Path Data="M3.5,15 V12 A8.5,8.5 0 0 1 20.5,12 V15" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/><Rectangle Canvas.Left="2" Canvas.Top="13.5" Width="5.5" Height="8" RadiusX="1.8" RadiusY="1.8" Fill="#C82F03"/><Rectangle Canvas.Left="16.5" Canvas.Top="13.5" Width="5.5" Height="8" RadiusX="1.8" RadiusY="1.8" Fill="#C82F03"/>'
+    volume     = '<Path Data="M3,9 H7 L12,5 V19 L7,15 H3 Z" Fill="#FDAB01"/><Path Data="M15.5,9 A4,4 0 0 1 15.5,15 M18,6.5 A8,8 0 0 1 18,17.5" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>'
+    headphones = '<Path Data="M3.5,15 V12 A8.5,8.5 0 0 1 20.5,12 V15" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/><Rectangle Canvas.Left="2" Canvas.Top="13.5" Width="5.5" Height="8" RadiusX="1.8" RadiusY="1.8" Fill="#FDAB01"/><Rectangle Canvas.Left="16.5" Canvas.Top="13.5" Width="5.5" Height="8" RadiusX="1.8" RadiusY="1.8" Fill="#FDAB01"/>'
     home       = '<Path Data="M3,12 L12,4 L21,12 M6,10 V20 H18 V10" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>'
-    close      = '<Ellipse Canvas.Left="2.5" Canvas.Top="2.5" Width="19" Height="19" Stroke="#E2450F" StrokeThickness="2"/><Path Data="M8.5,8.5 L15.5,15.5 M15.5,8.5 L8.5,15.5" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>'
-    globe      = '<Ellipse Canvas.Left="2.5" Canvas.Top="2.5" Width="19" Height="19" Stroke="White" StrokeThickness="2"/><Path Data="M3,12 H21 M12,3 C15,6 16,9 16,12 C16,15 15,18 12,21 C9,18 8,15 8,12 C8,9 9,6 12,3" Stroke="#C82F03" StrokeThickness="2"/>'
-    gear       = '<Path Data="M12,2 V5 M12,19 V22 M2,12 H5 M19,12 H22 M4.9,4.9 L7,7 M17,17 L19.1,19.1 M4.9,19.1 L7,17 M17,7 L19.1,4.9" Stroke="White" StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/><Ellipse Canvas.Left="5.5" Canvas.Top="5.5" Width="13" Height="13" Stroke="White" StrokeThickness="2"/><Ellipse Canvas.Left="9.5" Canvas.Top="9.5" Width="5" Height="5" Fill="#C82F03"/>'
-    shield     = '<Path Data="M12,2.5 L20,5.5 V11 C20,16 16.5,19.8 12,21.5 C7.5,19.8 4,16 4,11 V5.5 Z" Stroke="White" StrokeThickness="2" StrokeLineJoin="Round"/><Path Data="M8.5,11.5 L11,14 L15.5,9" Stroke="#C82F03" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>'
-    lan        = '<Path Data="M12,8 V13 M5,17 V13 H19 V17" Stroke="White" StrokeThickness="2" StrokeLineJoin="Round"/><Rectangle Canvas.Left="8.5" Canvas.Top="2.5" Width="7" Height="6" RadiusX="1.2" RadiusY="1.2" Fill="#C82F03"/><Rectangle Canvas.Left="1.5" Canvas.Top="16" Width="7" Height="6" RadiusX="1.2" RadiusY="1.2" Fill="#C82F03"/><Rectangle Canvas.Left="15.5" Canvas.Top="16" Width="7" Height="6" RadiusX="1.2" RadiusY="1.2" Fill="#C82F03"/>'
-    wheel      = '<Ellipse Canvas.Left="2.5" Canvas.Top="2.5" Width="19" Height="19" Stroke="White" StrokeThickness="2"/><Ellipse Canvas.Left="9" Canvas.Top="9" Width="6" Height="6" Fill="#C82F03"/><Path Data="M3,11 H9.5 M14.5,11 H21 M12,15 V21" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>'
+    close      = '<Ellipse Canvas.Left="2.5" Canvas.Top="2.5" Width="19" Height="19" Stroke="#FDAB01" StrokeThickness="2"/><Path Data="M8.5,8.5 L15.5,15.5 M15.5,8.5 L8.5,15.5" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>'
+    globe      = '<Ellipse Canvas.Left="2.5" Canvas.Top="2.5" Width="19" Height="19" Stroke="White" StrokeThickness="2"/><Path Data="M3,12 H21 M12,3 C15,6 16,9 16,12 C16,15 15,18 12,21 C9,18 8,15 8,12 C8,9 9,6 12,3" Stroke="#FDAB01" StrokeThickness="2"/>'
+    gear       = '<Path Data="M12,2 V5 M12,19 V22 M2,12 H5 M19,12 H22 M4.9,4.9 L7,7 M17,17 L19.1,19.1 M4.9,19.1 L7,17 M17,7 L19.1,4.9" Stroke="White" StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/><Ellipse Canvas.Left="5.5" Canvas.Top="5.5" Width="13" Height="13" Stroke="White" StrokeThickness="2"/><Ellipse Canvas.Left="9.5" Canvas.Top="9.5" Width="5" Height="5" Fill="#FDAB01"/>'
+    shield     = '<Path Data="M12,2.5 L20,5.5 V11 C20,16 16.5,19.8 12,21.5 C7.5,19.8 4,16 4,11 V5.5 Z" Stroke="White" StrokeThickness="2" StrokeLineJoin="Round"/><Path Data="M8.5,11.5 L11,14 L15.5,9" Stroke="#FDAB01" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>'
+    lan        = '<Path Data="M12,8 V13 M5,17 V13 H19 V17" Stroke="White" StrokeThickness="2" StrokeLineJoin="Round"/><Rectangle Canvas.Left="8.5" Canvas.Top="2.5" Width="7" Height="6" RadiusX="1.2" RadiusY="1.2" Fill="#FDAB01"/><Rectangle Canvas.Left="1.5" Canvas.Top="16" Width="7" Height="6" RadiusX="1.2" RadiusY="1.2" Fill="#FDAB01"/><Rectangle Canvas.Left="15.5" Canvas.Top="16" Width="7" Height="6" RadiusX="1.2" RadiusY="1.2" Fill="#FDAB01"/>'
+    wheel      = '<Ellipse Canvas.Left="2.5" Canvas.Top="2.5" Width="19" Height="19" Stroke="White" StrokeThickness="2"/><Ellipse Canvas.Left="9" Canvas.Top="9" Width="6" Height="6" Fill="#FDAB01"/><Path Data="M3,11 H9.5 M14.5,11 H21 M12,15 V21" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>'
 }
 
 # Кнопка в оверлее поверх игры
@@ -1949,15 +1949,6 @@ function Update-Proportions {
     Update-FeatureWidth
 }
 
-function Update-WelcomePortraitSize {
-    if ($SessionStart.Visibility -ne 'Visible' -or $SessionStart.ActualHeight -le 0 -or -not $WelcomePortraitImage.Source) { return }
-    $anchor = $SessionStart.TranslatePoint([System.Windows.Point]::new(0, $SessionStart.ActualHeight), $Window)
-    $spaceBelow = $Window.ActualHeight - $anchor.Y - 14
-    $spaceBesideDash = ($Window.ActualWidth - $DashHost.ActualWidth) / 2 - $anchor.X - 24
-    $maxHeight = [Math]::Round($Window.ActualHeight * 0.39)
-    $WelcomePortraitImage.Height = [Math]::Max(0, [Math]::Min($maxHeight, [Math]::Min($spaceBelow, $spaceBesideDash)))
-}
-
 # ---------- Подключение устройств ----------
 
 # Скрытое окно получает от Windows сообщение о подключении и отключении USB-устройств.
@@ -2200,12 +2191,11 @@ function Update-WelcomeFooter {
     $idle = $script:TimerState -eq 'idle'
     $runningGame = $GameBar.Visibility -eq 'Visible'
     $SelectedInfo.Visibility = $(if ($idle -or $runningGame) { 'Collapsed' } else { 'Visible' })
-    $WelcomePortraitImage.Visibility = $(if ($idle -and -not $runningGame -and $WelcomePortraitImage.Source) { 'Visible' } else { 'Collapsed' })
     $GameShortcutHint.Visibility = $(if ($idle) { 'Collapsed' } else { 'Visible' })
 }
 
 function Set-WelcomeCoverPreview([bool]$Enabled) {
-    if (-not $Enabled -or -not [System.Windows.SystemParameters]::ClientAreaAnimation) {
+    if (-not $Enabled -or $Window.WindowState -eq 'Minimized' -or -not [System.Windows.SystemParameters]::ClientAreaAnimation) {
         if ($TileScroller.OpacityMask) {
             $TileScroller.OpacityMask.RelativeTransform.BeginAnimation([System.Windows.Media.TranslateTransform]::XProperty, $null)
             $TileScroller.OpacityMask = $null
@@ -2226,6 +2216,89 @@ function Set-WelcomeCoverPreview([bool]$Enabled) {
     $mask.RelativeTransform.BeginAnimation([System.Windows.Media.TranslateTransform]::XProperty, $sweep)
 }
 
+# Декоративные элементы создаются при изменении размера. Движением управляют часы WPF.
+function Initialize-HolidayDecor {
+    $width = [Math]::Round($Window.ActualWidth)
+    $height = [Math]::Round($Window.ActualHeight)
+    if ($width -le 0 -or $height -le 0) { return }
+    $size = "$width|$height"
+    if ($script:HolidaySize -eq $size) { return }
+    if ($script:HolidayItems) {
+        foreach ($item in $script:HolidayItems) { $item.Target.BeginAnimation($item.Property, $null) }
+    }
+    $script:HolidaySize = $size
+    $script:HolidayItems = New-Object System.Collections.ArrayList
+    $script:HolidayActive = $null
+    $script:HolidaySnowActive = $null
+    $HolidaySnow.Children.Clear()
+    $HolidayGarland.Children.Clear()
+    $WelcomeGarland.Children.Clear()
+    $snowBrush = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#D6EAF4')
+    $snowBrush.Freeze()
+    for ($i = 0; $i -lt 24; $i++) {
+        $flake = [System.Windows.Shapes.Ellipse]::new()
+        $flake.Width = 1.5 + $i % 3
+        $flake.Height = $flake.Width
+        $flake.Opacity = 0.22
+        $flake.Fill = $snowBrush
+        $move = [System.Windows.Media.TranslateTransform]::new()
+        $flake.RenderTransform = $move
+        [System.Windows.Controls.Canvas]::SetLeft($flake, (($i * 137 + 41) % 1000) * $width / 1000)
+        [void]$HolidaySnow.Children.Add($flake)
+        $animation = [System.Windows.Media.Animation.DoubleAnimation]::new(-8, ($height + 8), [System.Windows.Duration]::new([TimeSpan]::FromSeconds(18 + $i % 9)))
+        $animation.BeginTime = [TimeSpan]::FromSeconds($i % 6)
+        $animation.RepeatBehavior = [System.Windows.Media.Animation.RepeatBehavior]::Forever
+        [void]$script:HolidayItems.Add(@{ Target = $move; Property = [System.Windows.Media.TranslateTransform]::YProperty; Animation = $animation; Snow = $true })
+    }
+    $wireBrush = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#96826A')
+    $wireBrush.Freeze()
+    $lightBrush = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#FFE5AD')
+    $lightBrush.Freeze()
+    foreach ($strip in @(@{ Canvas = $HolidayGarland; Width = $width; Sections = 4; Lamps = 48 }, @{ Canvas = $WelcomeGarland; Width = 698; Sections = 2; Lamps = 12 })) {
+        for ($i = 0; $i -lt $strip.Sections; $i++) {
+            $start = [Math]::Round($i * $strip.Width / $strip.Sections)
+            $end = [Math]::Round(($i + 1) * $strip.Width / $strip.Sections)
+            $middle = [Math]::Round(($start + $end) / 2)
+            $wire = [System.Windows.Shapes.Path]::new()
+            $wire.Stroke = $wireBrush
+            $wire.StrokeThickness = 0.7
+            $wire.Opacity = 0.6
+            $wire.Data = [System.Windows.Media.Geometry]::Parse("M$start,1 Q$middle,39 $end,1")
+            [void]$strip.Canvas.Children.Add($wire)
+        }
+        for ($i = 0; $i -lt $strip.Lamps; $i++) {
+            $fraction = ($i + 0.5) / $strip.Lamps
+            $section = ($fraction * $strip.Sections) % 1
+            $lamp = [System.Windows.Shapes.Ellipse]::new()
+            $lamp.Width = 3.5
+            $lamp.Height = 6
+            $lamp.Fill = $lightBrush
+            $lamp.Opacity = 0.8
+            [System.Windows.Controls.Canvas]::SetLeft($lamp, $fraction * $strip.Width)
+            [System.Windows.Controls.Canvas]::SetTop($lamp, 2 + 76 * $section * (1 - $section))
+            [void]$strip.Canvas.Children.Add($lamp)
+            $pulse = New-LedAnimation 0.4 3 ($i % 4)
+            [void]$script:HolidayItems.Add(@{ Target = $lamp; Property = [System.Windows.UIElement]::OpacityProperty; Animation = $pulse; Snow = $false })
+        }
+    }
+    Update-HolidayAnimations
+}
+
+function Update-HolidayAnimations {
+    if (-not $script:HolidayItems) { return }
+    $active = $Window.WindowState -ne 'Minimized' -and -not $script:Session -and [System.Windows.SystemParameters]::ClientAreaAnimation
+    $snow = $active -and $script:TimerState -eq 'idle'
+    if ($script:HolidayActive -eq $active -and $script:HolidaySnowActive -eq $snow) { return }
+    $script:HolidayActive = $active
+    $script:HolidaySnowActive = $snow
+    $HolidaySnow.Visibility = $(if ($snow) { 'Visible' } else { 'Collapsed' })
+    foreach ($item in $script:HolidayItems) {
+        $enabled = $(if ($item.Snow) { $snow } else { $active })
+        $item.Target.BeginAnimation($item.Property, $(if ($enabled) { $item.Animation } else { $null }))
+    }
+    Set-WelcomeCoverPreview ($script:TimerState -eq 'idle')
+}
+
 # Обложки остаются видны на приветствии, но выбор игры доступен только после старта.
 function Update-TimerLayout {
     $idle = $script:TimerState -eq 'idle'
@@ -2234,6 +2307,7 @@ function Update-TimerLayout {
     $RowsPanel.IsEnabled = -not $idle
     Set-WelcomeCoverPreview $idle
     Update-WelcomeFooter
+    Update-HolidayAnimations
     Update-ScrollArrows
     $IconPause.Data = [System.Windows.Media.Geometry]::Parse($(if ($script:TimerState -eq 'paused') { 'M8,5 L18,12 L8,19 Z' } else { 'M8,5 V19 M16,5 V19' }))
     $BtnPause.ToolTip = $(if ($script:TimerState -eq 'paused') { 'Продолжить' } else { 'Пауза' })
@@ -2407,14 +2481,14 @@ function Add-Led([double]$X, [double]$Y, [double]$Size, $Colors) {
     return ,@($glow, $lamp)
 }
 
-# Розовый в центре, ледяной голубой и бирюзовый ближе к краям.
+# Тёплые праздничные огни чередуются с ледяными голубыми.
 function Initialize-Leds {
     $script:Leds = New-Object System.Collections.ArrayList
     $script:SideLeds = New-Object System.Collections.ArrayList
     $script:AmbientOn = $false
-    $turquoise = @('#D2FFFA', '#43E0CB', '#146C65', '#6443E0CB')
-    $iceBlue = @('#E6F8FF', '#69BFFF', '#325B9F', '#6069BFFF')
-    $pink = @('#FFE5F4', '#F879BB', '#A93E78', '#66F879BB')
+    $turquoise = @('#FFF4D9', '#FFD68C', '#8F6329', '#60FFD68C')
+    $iceBlue = @('#F0FAFF', '#B4DFF1', '#456C81', '#50B4DFF1')
+    $pink = @('#FFF4D9', '#FDAB01', '#8F6329', '#60FDAB01')
     $pattern = @($turquoise, $turquoise, $turquoise, $iceBlue, $iceBlue, $iceBlue, $pink, $pink, $pink, $iceBlue, $iceBlue, $iceBlue, $turquoise, $turquoise, $turquoise)
     for ($i = 0; $i -lt 15; $i++) { [void]$script:Leds.Add((Add-Led (368 + $i * 56) 42 26 $pattern[$i])) }
     $sidePattern = @($turquoise, $iceBlue, $iceBlue, $pink)
@@ -3187,6 +3261,7 @@ function Show-GameBar {
     $Overlay.Visibility = 'Collapsed'
     $GameBar.Visibility = 'Visible'
     Update-WelcomeFooter
+    Update-HolidayAnimations
     $TilesHost.IsEnabled = $false
     $TilesHost.Opacity = 0.35
     [SimraceNative]::SetBackground($false)      # теперь окно можно активировать, в том числе через Alt+Tab
@@ -4063,15 +4138,8 @@ function Submit-Decision([bool]$Lock) {
 # ---------- Интерфейс ----------
 
 function Set-HudLettering($Label, $Picture, [string]$File) {
-    # Pricedown используется как готовая графика. Без картинки остаётся текст.
-    if ($File -and (Set-ImageFile $Picture $File)) {
-        $Picture.Visibility = 'Visible'
-        $Label.Visibility = 'Collapsed'
-    }
-    else {
-        $Picture.Visibility = 'Collapsed'
-        $Label.Visibility = 'Visible'
-    }
+    $Picture.Visibility = 'Collapsed'
+    $Label.Visibility = 'Visible'
 }
 
 [xml]$xaml = @'
@@ -4087,15 +4155,15 @@ function Set-HudLettering($Label, $Picture, [string]$File) {
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ToolTip">
-                        <Border Background="#F2141518" BorderBrush="#E2450F" BorderThickness="1" CornerRadius="8" Padding="12,7">
+                        <Border Background="#F2141518" BorderBrush="#FDAB01" BorderThickness="1" CornerRadius="8" Padding="12,7">
                             <ContentPresenter/>
                         </Border>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
-    <SolidColorBrush x:Key="Accent" Color="#E2450F"/>
-    <SolidColorBrush x:Key="LogoColor" Color="#C82F03"/>
+    <SolidColorBrush x:Key="Accent" Color="#FDAB01"/>
+    <SolidColorBrush x:Key="LogoColor" Color="#FDAB01"/>
     <SolidColorBrush x:Key="Muted" Color="#A2A6AB"/>
     <SolidColorBrush x:Key="Soft" Color="#B4B8BC"/>
     <SolidColorBrush x:Key="Graphite" Color="#D61F2124"/>
@@ -4103,10 +4171,10 @@ function Set-HudLettering($Label, $Picture, [string]$File) {
     <SolidColorBrush x:Key="Divider" Color="#33FFFFFF"/>
     <SolidColorBrush x:Key="HudWhite" Color="#FCF8EF"/>
     <SolidColorBrush x:Key="HudInk" Color="#101014"/>
-    <SolidColorBrush x:Key="HudYellow" Color="#FFBD32"/>
-    <SolidColorBrush x:Key="HudAmber" Color="#FFD083"/>
+    <SolidColorBrush x:Key="HudYellow" Color="#FDAB01"/>
+    <SolidColorBrush x:Key="HudAmber" Color="#FFD68C"/>
     <SolidColorBrush x:Key="HudBlue" Color="#A9DEF0"/>
-    <SolidColorBrush x:Key="HudPink" Color="#F7AFCC"/>
+    <SolidColorBrush x:Key="HudPink" Color="#D6DEE6"/>
     <SolidColorBrush x:Key="HudGreen" Color="#B6D99B"/>
     <LinearGradientBrush x:Key="WelcomeCoverMask" StartPoint="0,0" EndPoint="0.28,0" SpreadMethod="Pad">
       <LinearGradientBrush.RelativeTransform><TranslateTransform X="-0.28"/></LinearGradientBrush.RelativeTransform>
@@ -4116,10 +4184,8 @@ function Set-HudLettering($Label, $Picture, [string]$File) {
       <GradientStop Color="#49FFFFFF" Offset="0.74"/>
       <GradientStop Color="#33FFFFFF" Offset="1"/>
     </LinearGradientBrush>
-    <SolidColorBrush x:Key="DashTurquoise" Color="#9CE8DE"/>
-    <Geometry x:Key="DashPalm">M23,11 C18,5 11,6 4,13 C11,10 15,11 20,14 C13,12 8,15 5,22 C10,18 15,17 21,17 C16,20 15,24 15,29 C17,24 20,20 24,18 C25,28 21,41 17,48 L22,48 C26,40 29,28 27,18 C33,20 37,23 39,28 C39,21 36,17 30,16 C37,15 42,17 46,21 C43,13 37,11 29,13 C33,8 38,6 43,7 C36,2 29,5 26,10 C25,5 21,1 16,0 C21,4 22,7 23,11 Z</Geometry>
     <FontFamily x:Key="MenuFont">Segoe UI Semibold, Segoe UI</FontFamily>
-    <FontFamily x:Key="DisplayFont">Arial Black, Segoe UI</FontFamily>
+    <FontFamily x:Key="DisplayFont">Segoe UI</FontFamily>
 
     <Style x:Key="MenuHeading" TargetType="TextBlock">
       <Setter Property="FontFamily" Value="{DynamicResource MenuFont}"/>
@@ -4139,7 +4205,7 @@ function Set-HudLettering($Label, $Picture, [string]$File) {
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
                 <Setter TargetName="Cover" Property="Opacity" Value="1"/>
-                <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource HudYellow}"/>
+                <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource Accent}"/>
                 <Trigger.EnterActions>
                   <BeginStoryboard>
                     <Storyboard>
@@ -4159,7 +4225,7 @@ function Set-HudLettering($Label, $Picture, [string]$File) {
               </Trigger>
               <Trigger Property="IsKeyboardFocused" Value="True">
                 <Setter TargetName="Cover" Property="Opacity" Value="1"/>
-                <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource HudYellow}"/>
+                <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource Accent}"/>
               </Trigger>
               <Trigger Property="IsPressed" Value="True">
                 <Setter TargetName="Cover" Property="Opacity" Value="0.6"/>
@@ -4171,37 +4237,24 @@ function Set-HudLettering($Label, $Picture, [string]$File) {
     </Style>
 
     <Style x:Key="ActionButton" TargetType="Button">
-      <Setter Property="FontFamily" Value="{DynamicResource MenuFont}"/>
       <Setter Property="FontSize" Value="20"/>
-      <Setter Property="Foreground" Value="{StaticResource HudWhite}"/>
-      <Setter Property="Background" Value="#EB18151B"/>
-      <Setter Property="BorderBrush" Value="#55FFFFFF"/>
-      <Setter Property="Padding" Value="28,12"/>
-      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="White"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Grid>
-              <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
-                      CornerRadius="2" Padding="{TemplateBinding Padding}">
-                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" RecognizesAccessKey="True"/>
-              </Border>
-              <Border Width="3" Background="{StaticResource HudYellow}" HorizontalAlignment="Left" IsHitTestVisible="False"/>
-            </Grid>
+            <Border x:Name="Box" Background="#1F2124" BorderBrush="{StaticResource Line}" BorderThickness="2" Padding="32,14">
+              <ContentPresenter HorizontalAlignment="Center"/>
+            </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Background" Value="#FF3A2925"/>
-                <Setter Property="BorderBrush" Value="{StaticResource HudAmber}"/>
+                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Accent}"/>
               </Trigger>
               <Trigger Property="IsKeyboardFocused" Value="True">
-                <Setter Property="BorderBrush" Value="{StaticResource HudAmber}"/>
+                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Accent}"/>
               </Trigger>
-              <Trigger Property="IsPressed" Value="True">
-                <Setter Property="Background" Value="#FF50332B"/>
-              </Trigger>
-              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -4467,7 +4520,7 @@ function Set-HudLettering($Label, $Picture, [string]$File) {
             <Border x:Name="Pill" Background="#C70D0E10" BorderBrush="#59FFFFFF" BorderThickness="1" CornerRadius="15" Padding="8,5,13,5">
               <StackPanel Orientation="Horizontal">
                 <Canvas Width="18" Height="18" VerticalAlignment="Center">
-                  <Ellipse x:Name="Ring" Width="18" Height="18" Stroke="#E2450F" StrokeThickness="1.6"/>
+                  <Ellipse x:Name="Ring" Width="18" Height="18" Stroke="#FDAB01" StrokeThickness="1.6"/>
                   <Ellipse Canvas.Left="7.9" Canvas.Top="4.1" Width="2.2" Height="2.2" Fill="White"/>
                   <Path Data="M9,8.2 V13.4" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                 </Canvas>
@@ -4476,8 +4529,8 @@ function Set-HudLettering($Label, $Picture, [string]$File) {
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Pill" Property="Background" Value="#E2450F"/>
-                <Setter TargetName="Pill" Property="BorderBrush" Value="#E2450F"/>
+                <Setter TargetName="Pill" Property="Background" Value="#FDAB01"/>
+                <Setter TargetName="Pill" Property="BorderBrush" Value="#FDAB01"/>
                 <Setter TargetName="Ring" Property="Stroke" Value="White"/>
               </Trigger>
             </ControlTemplate.Triggers>
@@ -4486,32 +4539,48 @@ function Set-HudLettering($Label, $Picture, [string]$File) {
       </Setter>
     </Style>
 
-    <Style x:Key="StartButton" TargetType="Button" BasedOn="{StaticResource ActionButton}">
+    <Style x:Key="StartButton" TargetType="Button">
       <Setter Property="FontSize" Value="28"/>
-      <Setter Property="Padding" Value="28,10"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="#17130B"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Box" Background="#FDAB01" CornerRadius="8" Padding="32,10">
+              <ContentPresenter HorizontalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="Background" Value="#FDAB01"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Box" Property="Background" Value="#FDAB01"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="Box" Property="Background" Value="#CC8700"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
     </Style>
 
     <Style x:Key="ToolButton" TargetType="Button">
-      <Setter Property="FontFamily" Value="{DynamicResource MenuFont}"/>
-      <Setter Property="FontSize" Value="17"/>
+      <Setter Property="FontSize" Value="18"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Foreground" Value="White"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="Box" Background="#EB222531" BorderBrush="{StaticResource HudInk}" BorderThickness="2" CornerRadius="8" Padding="14,9">
+            <Border x:Name="Box" Background="#B3121315" BorderBrush="{StaticResource LogoColor}" BorderThickness="2" CornerRadius="18" Padding="14,9,14,9">
               <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource HudBlue}"/>
-                <Setter TargetName="Box" Property="Background" Value="#23354B"/>
+                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                <Setter TargetName="Box" Property="Background" Value="#E61F2124"/>
               </Trigger>
               <Trigger Property="IsKeyboardFocused" Value="True">
-                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource HudBlue}"/>
+                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Accent}"/>
               </Trigger>
-              <Trigger Property="IsPressed" Value="True"><Setter TargetName="Box" Property="Background" Value="#284867"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -4545,22 +4614,25 @@ function Set-HudLettering($Label, $Picture, [string]$File) {
     <Border x:Name="SunsetShade" Visibility="Collapsed" IsHitTestVisible="False">
       <Border.Background>
         <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-          <GradientStop Color="#B0231723" Offset="0"/>
-          <GradientStop Color="#25391C32" Offset="0.33"/>
-          <GradientStop Color="#30221722" Offset="0.61"/>
-          <GradientStop Color="#F00C0B10" Offset="1"/>
+          <GradientStop Color="#940D131E" Offset="0"/>
+          <GradientStop Color="#000D131E" Offset="0.33"/>
+          <GradientStop Color="#280D131E" Offset="0.61"/>
+          <GradientStop Color="#D10B0E14" Offset="1"/>
         </LinearGradientBrush>
       </Border.Background>
       <Border>
         <Border.Background>
           <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-            <GradientStop Color="#8C120C15" Offset="0"/>
-            <GradientStop Color="#331A1418" Offset="0.5"/>
-            <GradientStop Color="#00120C15" Offset="0.86"/>
+            <GradientStop Color="#700E121B" Offset="0"/>
+            <GradientStop Color="#220E121B" Offset="0.5"/>
+            <GradientStop Color="#000E121B" Offset="0.86"/>
           </LinearGradientBrush>
         </Border.Background>
       </Border>
     </Border>
+
+    <Canvas x:Name="HolidaySnow" IsHitTestVisible="False" ClipToBounds="True"/>
+    <Canvas x:Name="HolidayGarland" Height="28" VerticalAlignment="Top" IsHitTestVisible="False" ClipToBounds="True"/>
 
     <!-- Версия лаунчера: мелко в левом нижнем углу -->
     <TextBlock x:Name="TxtVersion" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="18,0,0,10" FontSize="12" Foreground="#6C6F73" IsHitTestVisible="False"/>
@@ -4587,13 +4659,7 @@ function Set-HudLettering($Label, $Picture, [string]$File) {
           <Image x:Name="LogoLettering" Stretch="Uniform" MaxWidth="227" MaxHeight="62" HorizontalAlignment="Left"
                  VerticalAlignment="Center" Visibility="Collapsed" AutomationProperties.Name="SIMRACE"/>
           <Grid x:Name="OriginalLogo">
-            <Image x:Name="LogoImage" Stretch="Uniform" Height="54" HorizontalAlignment="Left" Opacity="0"/>
-            <Rectangle Width="{Binding ActualWidth, ElementName=LogoImage}" Height="{Binding ActualHeight, ElementName=LogoImage}"
-                       Fill="{StaticResource HudWhite}" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False">
-              <Rectangle.OpacityMask>
-                <ImageBrush ImageSource="{Binding Source, ElementName=LogoImage}" Stretch="Fill"/>
-              </Rectangle.OpacityMask>
-            </Rectangle>
+            <Image x:Name="LogoImage" Stretch="Uniform" Height="54" HorizontalAlignment="Left"/>
             <TextBlock x:Name="LogoText" Text="SIMRACE" FontSize="30" FontWeight="SemiBold" VerticalAlignment="Center" Visibility="Collapsed"/>
           </Grid>
         </Grid>
@@ -4740,42 +4806,46 @@ function Set-HudLettering($Label, $Picture, [string]$File) {
         </ScrollViewer>
         <Button x:Name="BtnScrollLeft" Content="‹" Style="{StaticResource ScrollArrow}" HorizontalAlignment="Left" Margin="6,0,0,0" Visibility="Collapsed"/>
         <Button x:Name="BtnScrollRight" Content="›" Style="{StaticResource ScrollArrow}" HorizontalAlignment="Right" Margin="0,0,6,0" Visibility="Collapsed"/>
-        <Border x:Name="SessionStart" HorizontalAlignment="Stretch" VerticalAlignment="Center" Visibility="Collapsed" Margin="78,0,28,0">
-          <StackPanel HorizontalAlignment="Left" MaxWidth="678">
-            <Grid>
-              <TextBlock x:Name="WelcomeLabel" Text="ДОБРО ПОЖАЛОВАТЬ&#10;В SIMRACE" FontFamily="{DynamicResource DisplayFont}" FontSize="48"
-                         TextWrapping="Wrap" Foreground="{StaticResource HudYellow}"/>
-              <Image x:Name="WelcomeArt" HorizontalAlignment="Left" MaxWidth="678" MaxHeight="196" Stretch="Uniform" Visibility="Collapsed"
-                     AutomationProperties.Name="Добро пожаловать в SIMRACE"/>
-            </Grid>
-            <Button x:Name="BtnStartSession" Width="284" HorizontalAlignment="Left" HorizontalContentAlignment="Stretch" Margin="4,14,0,0" Padding="13,8" Style="{StaticResource StartButton}" AutomationProperties.Name="Начать заезд">
-              <DockPanel LastChildFill="True">
-                <Border Width="34" Height="34" DockPanel.Dock="Left" CornerRadius="17" Background="{StaticResource HudWhite}"
-                        BorderBrush="{StaticResource HudInk}" BorderThickness="2" Margin="0,0,12,0">
-                  <Canvas Width="20" Height="22" HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <Path Data="M2,2 V20 M2,2 H18 V14 H2" Stroke="{StaticResource HudInk}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                    <Path Data="M3,3 H7 V6 H3 Z M7,6 H12 V10 H7 Z M12,3 H17 V6 H12 Z M3,10 H7 V13 H3 Z M12,10 H17 V13 H12 Z" Fill="{StaticResource HudInk}"/>
-                  </Canvas>
-                </Border>
-                <TextBlock Text="›" DockPanel.Dock="Right" FontSize="24" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                <Grid VerticalAlignment="Center">
-                  <TextBlock x:Name="StartLabel" Text="Начать заезд" FontSize="22" VerticalAlignment="Center"/>
-                  <Image x:Name="StartArt" Height="28" HorizontalAlignment="Left" Stretch="Uniform" Visibility="Collapsed"/>
+        <Grid x:Name="SessionStart" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Visibility="Collapsed">
+          <Viewbox Stretch="Uniform" StretchDirection="DownOnly" Margin="10" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Grid Width="930" Height="370">
+              <Border Margin="115,5" Background="#F512161B" BorderBrush="#66D6C494" BorderThickness="1" CornerRadius="18">
+                <Grid>
+                  <Canvas x:Name="WelcomeGarland" Height="26" VerticalAlignment="Top" IsHitTestVisible="False"/>
+                  <StackPanel Margin="50,29,50,24">
+                    <Grid>
+                      <TextBlock x:Name="WelcomeLabel" Text="Добро пожаловать в Simrace!" FontSize="32" FontWeight="SemiBold" TextAlignment="Center" Foreground="{StaticResource HudWhite}"/>
+                      <Image x:Name="WelcomeArt" Visibility="Collapsed"/>
+                    </Grid>
+                    <TextBlock Text="Ваш номер кокпита" FontSize="20" TextAlignment="Center" Foreground="{StaticResource Soft}" Margin="0,15,0,11"/>
+                    <Border Width="112" Height="112" Background="#F6F3E9" BorderBrush="#EDE9DE" BorderThickness="3" CornerRadius="3" HorizontalAlignment="Center">
+                      <Grid>
+                        <Grid.RowDefinitions><RowDefinition Height="15"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                        <Border Background="{StaticResource Accent}"/>
+                        <Viewbox Grid.Row="1" Margin="7,2,7,0" Stretch="Uniform" StretchDirection="DownOnly">
+                          <TextBlock x:Name="TxtWelcomeCockpit" FontFamily="Arial" FontSize="78" FontWeight="Bold" Foreground="#15181B" TextAlignment="Center"/>
+                        </Viewbox>
+                      </Grid>
+                    </Border>
+                    <Button x:Name="BtnStartSession" Margin="0,23,0,0" Height="54" Style="{StaticResource StartButton}" AutomationProperties.Name="Начать заезд">
+                      <Grid>
+                        <TextBlock x:Name="StartLabel" Text="Начать заезд" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <Image x:Name="StartArt" Visibility="Collapsed"/>
+                      </Grid>
+                    </Button>
+                    <TextBlock x:Name="TxtLastSession" FontSize="14" Foreground="{StaticResource Soft}" HorizontalAlignment="Center" Margin="0,7,0,0"/>
+                  </StackPanel>
                 </Grid>
-              </DockPanel>
-            </Button>
-            <TextBlock x:Name="TxtLastSession" FontSize="18" Foreground="{StaticResource HudWhite}" HorizontalAlignment="Left" Margin="4,14,0,0"/>
-          </StackPanel>
-        </Border>
+              </Border>
+              <Image x:Name="WelcomeTreeLeft" Width="163" Height="245" HorizontalAlignment="Left" VerticalAlignment="Bottom" Stretch="Uniform" IsHitTestVisible="False"/>
+              <Image x:Name="WelcomeTreeRight" Width="136" Height="204" HorizontalAlignment="Right" VerticalAlignment="Bottom" Stretch="Uniform" IsHitTestVisible="False"/>
+            </Grid>
+          </Viewbox>
+        </Grid>
         <TextBlock x:Name="TxtEmpty" Visibility="Collapsed" FontSize="28" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
                    Text="На этом компьютере нет доступных игр. Позови администратора клуба."/>
       </Grid>
 
-      <Image x:Name="WelcomePortraitImage" Grid.Row="2" Grid.RowSpan="2" Height="0"
-             Visibility="Collapsed" IsHitTestVisible="False"
-             HorizontalAlignment="Left" VerticalAlignment="Bottom"
-             Margin="{Binding Margin, ElementName=SessionStart}" Stretch="Uniform"
-             RenderOptions.BitmapScalingMode="HighQuality"/>
 
       <Grid Grid.Row="3">
         <Grid.ColumnDefinitions>
@@ -4786,7 +4856,7 @@ function Set-HudLettering($Label, $Picture, [string]$File) {
 
         <StackPanel Grid.Column="0" VerticalAlignment="Bottom" Margin="0,0,40,28">
         <Border x:Name="GameBar" Visibility="Collapsed" HorizontalAlignment="Left" Background="#D6181A1C" BorderBrush="#26FFFFFF" BorderThickness="1" CornerRadius="18" Padding="14,14,22,14">
-          <Border.Effect><DropShadowEffect BlurRadius="34" ShadowDepth="0" Color="#E2450F" Opacity="0.2"/></Border.Effect>
+          <Border.Effect><DropShadowEffect BlurRadius="34" ShadowDepth="0" Color="#FDAB01" Opacity="0.2"/></Border.Effect>
           <StackPanel Orientation="Horizontal">
             <Border Width="84" Height="126" CornerRadius="10" Background="#26282B" Margin="0,0,20,0" ClipToBounds="True">
               <Image x:Name="ImgRunning" Stretch="UniformToFill"/>
@@ -4828,29 +4898,7 @@ function Set-HudLettering($Label, $Picture, [string]$File) {
           <Grid Width="1520" Height="500">
             <Image x:Name="DashImage" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality"/>
             <Canvas x:Name="DashLive" IsHitTestVisible="False">
-              <!-- Декор находится под слоем выключенной приборки и не перекрывает показания. -->
-              <Border Canvas.Left="92" Canvas.Top="390" Width="1336" Height="68" CornerRadius="4" BorderThickness="0,1,0,0" BorderBrush="#508EE0D5">
-                <Border.Background>
-                  <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                    <GradientStop Color="#55235559" Offset="0"/>
-                    <GradientStop Color="#220C2F32" Offset="0.48"/>
-                    <GradientStop Color="#553F2940" Offset="1"/>
-                  </LinearGradientBrush>
-                </Border.Background>
-              </Border>
-              <Path Canvas.Left="124" Canvas.Top="398" Width="50" Height="51" Stretch="Uniform"
-                    Data="{StaticResource DashPalm}" Fill="{StaticResource DashTurquoise}" Opacity="0.64"/>
-              <Path Canvas.Left="180" Canvas.Top="411" Width="36" Height="38" Stretch="Uniform"
-                    Data="{StaticResource DashPalm}" Fill="{StaticResource DashTurquoise}" Opacity="0.31"/>
-              <Path Canvas.Left="1338" Canvas.Top="398" Width="50" Height="51" Stretch="Uniform" RenderTransformOrigin="0.5,0.5"
-                    Data="{StaticResource DashPalm}" Fill="{StaticResource HudPink}" Opacity="0.58">
-                <Path.RenderTransform><ScaleTransform ScaleX="-1"/></Path.RenderTransform>
-              </Path>
-              <Path Canvas.Left="1294" Canvas.Top="411" Width="36" Height="38" Stretch="Uniform" RenderTransformOrigin="0.5,0.5"
-                    Data="{StaticResource DashPalm}" Fill="{StaticResource HudPink}" Opacity="0.31">
-                <Path.RenderTransform><ScaleTransform ScaleX="-1"/></Path.RenderTransform>
-              </Path>
-              <TextBlock x:Name="TxtDashTimer" Canvas.Left="920" Canvas.Top="226" Width="320" TextAlignment="Center" FontSize="48" Foreground="{StaticResource DashTurquoise}" Text="--:--:--"/>
+              <TextBlock x:Name="TxtDashTimer" Canvas.Left="920" Canvas.Top="226" Width="320" TextAlignment="Center" FontSize="48" Foreground="{StaticResource HudBlue}" Text="--:--:--"/>
               <TextBlock x:Name="TxtDashStart" Canvas.Left="920" Canvas.Top="322" Width="158" TextAlignment="Center" FontSize="27" Foreground="#E0E2E2" Text="--:--"/>
               <TextBlock x:Name="TxtDashState" Canvas.Left="1082" Canvas.Top="322" Width="158" TextAlignment="Center" FontSize="27" Foreground="#E0E2E2" Text="IDLE"/>
               <TextBlock x:Name="TxtDashPosition" Canvas.Left="400" Canvas.Top="138" Width="180" TextAlignment="Right" FontSize="27" Foreground="#E0E2E2"/>
@@ -4858,9 +4906,9 @@ function Set-HudLettering($Label, $Picture, [string]$File) {
               <TextBlock x:Name="TxtDashText" Canvas.Left="90" Canvas.Top="405" Width="1340" TextAlignment="Center" FontSize="38">
                 <TextBlock.Foreground>
                   <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                    <GradientStop Color="#71CFC8" Offset="0.16"/>
-                    <GradientStop Color="#C3F7EF" Offset="0.54"/>
-                    <GradientStop Color="#E7A4C9" Offset="0.9"/>
+                    <GradientStop Color="#FFD68C" Offset="0.16"/>
+                    <GradientStop Color="#F1F3F4" Offset="0.54"/>
+                    <GradientStop Color="#B4DFF1" Offset="0.9"/>
                   </LinearGradientBrush>
                 </TextBlock.Foreground>
               </TextBlock>
@@ -5043,7 +5091,7 @@ function Set-HudLettering($Label, $Picture, [string]$File) {
     <!-- Напоминание о штурвале и предупреждение категории перед запуском -->
     <Grid x:Name="NoticePanel" Visibility="Collapsed" Background="#9E090A0C">
       <Border HorizontalAlignment="Center" VerticalAlignment="Center" Width="640" Background="#F7181A1C" BorderBrush="#29FFFFFF" BorderThickness="1" CornerRadius="18" Padding="48,34,48,36">
-        <Border.Effect><DropShadowEffect BlurRadius="44" ShadowDepth="0" Color="#E2450F" Opacity="0.16"/></Border.Effect>
+        <Border.Effect><DropShadowEffect BlurRadius="44" ShadowDepth="0" Color="#FDAB01" Opacity="0.16"/></Border.Effect>
         <StackPanel>
           <TextBlock x:Name="TxtNoticeGame" FontSize="18" Foreground="{StaticResource Muted}" TextAlignment="Center" Margin="0,0,0,6"/>
           <TextBlock x:Name="TxtNoticeText" Style="{StaticResource MenuHeading}" Foreground="{StaticResource HudYellow}" FontSize="34" TextAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,28"/>
@@ -5081,7 +5129,7 @@ function Set-HudLettering($Label, $Picture, [string]$File) {
     <Border x:Name="UpdateToast" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,24,24"
             Background="#EB141518" BorderBrush="#2E3135" BorderThickness="1" CornerRadius="12" Padding="14,10,10,10">
       <StackPanel Orientation="Horizontal">
-        <Ellipse Width="8" Height="8" Fill="#E2450F" VerticalAlignment="Center"/>
+        <Ellipse Width="8" Height="8" Fill="#FDAB01" VerticalAlignment="Center"/>
         <StackPanel VerticalAlignment="Center" Margin="10,0,16,0">
           <TextBlock Text="Обновление лаунчера" FontSize="12" Foreground="#A2A6AB"/>
           <TextBlock x:Name="TxtUpdateToast" FontSize="15" FontWeight="SemiBold" Foreground="White" Margin="0,1,0,0"/>
@@ -5093,7 +5141,7 @@ function Set-HudLettering($Label, $Picture, [string]$File) {
 
     <Grid x:Name="AdminPanel" Visibility="Collapsed" Background="#E60A0B0D">
       <Border HorizontalAlignment="Center" VerticalAlignment="Center" Width="820" Background="#FA141518" BorderBrush="#2A2D31" BorderThickness="1" CornerRadius="22" Padding="38,32,38,26">
-        <Border.Effect><DropShadowEffect BlurRadius="46" ShadowDepth="0" Color="#E2450F" Opacity="0.13"/></Border.Effect>
+        <Border.Effect><DropShadowEffect BlurRadius="46" ShadowDepth="0" Color="#FDAB01" Opacity="0.13"/></Border.Effect>
         <StackPanel>
           <DockPanel Margin="0,0,0,6">
             <Border DockPanel.Dock="Right" VerticalAlignment="Center" Background="#1C1E21" BorderBrush="#2E3135" BorderThickness="1" CornerRadius="16" Padding="14,7">
@@ -5130,27 +5178,27 @@ function Set-HudLettering($Label, $Picture, [string]$File) {
           <StackPanel x:Name="AdminMenu" Visibility="Collapsed">
             <TextBlock Text="ЗАЩИТА" Style="{StaticResource AdminGroup}"/>
             <UniformGrid Columns="2" Margin="-5,0">
-              <Button x:Name="BtnAdminUwf" Style="{StaticResource AdminTile}"><StackPanel Orientation="Horizontal"><Canvas Width="24" Height="24" VerticalAlignment="Center"><Rectangle Canvas.Left="5" Canvas.Top="11" Width="14" Height="10" RadiusX="2.2" RadiusY="2.2" Fill="#E2450F"/><Path x:Name="IconAdminUwf" Data="M8,11 V7.5 A4,4 0 0 1 15.6,5.8" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas><TextBlock x:Name="TxtAdminUwf" Text="Разблокировать ПК" VerticalAlignment="Center" Margin="14,0,0,0"/></StackPanel></Button>
-              <Button x:Name="BtnAdminUwfPanel" Style="{StaticResource AdminTile}"><StackPanel Orientation="Horizontal"><Canvas Width="24" Height="24" VerticalAlignment="Center"><Path Data="M12,2.5 L20,5.5 V11 C20,16 16.5,19.8 12,21.5 C7.5,19.8 4,16 4,11 V5.5 Z" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/><Path Data="M8.5,11.5 L11,14 L15.5,9" Stroke="#E2450F" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas><TextBlock Text="Настройки UWF" VerticalAlignment="Center" Margin="14,0,0,0"/></StackPanel></Button>
+              <Button x:Name="BtnAdminUwf" Style="{StaticResource AdminTile}"><StackPanel Orientation="Horizontal"><Canvas Width="24" Height="24" VerticalAlignment="Center"><Rectangle Canvas.Left="5" Canvas.Top="11" Width="14" Height="10" RadiusX="2.2" RadiusY="2.2" Fill="#FDAB01"/><Path x:Name="IconAdminUwf" Data="M8,11 V7.5 A4,4 0 0 1 15.6,5.8" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas><TextBlock x:Name="TxtAdminUwf" Text="Разблокировать ПК" VerticalAlignment="Center" Margin="14,0,0,0"/></StackPanel></Button>
+              <Button x:Name="BtnAdminUwfPanel" Style="{StaticResource AdminTile}"><StackPanel Orientation="Horizontal"><Canvas Width="24" Height="24" VerticalAlignment="Center"><Path Data="M12,2.5 L20,5.5 V11 C20,16 16.5,19.8 12,21.5 C7.5,19.8 4,16 4,11 V5.5 Z" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/><Path Data="M8.5,11.5 L11,14 L15.5,9" Stroke="#FDAB01" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas><TextBlock Text="Настройки UWF" VerticalAlignment="Center" Margin="14,0,0,0"/></StackPanel></Button>
             </UniformGrid>
 
             <TextBlock Text="ЛАУНЧЕР" Style="{StaticResource AdminGroup}"/>
             <UniformGrid Columns="5" Margin="-5,0">
-              <Button x:Name="BtnAdminSettings" Style="{StaticResource AdminIconTile}" ToolTip="Настройки лаунчера"><StackPanel><Canvas Width="24" Height="24" HorizontalAlignment="Center"><Path Data="M4,7 H20 M4,17 H20" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/><Ellipse Canvas.Left="12" Canvas.Top="4" Width="6" Height="6" Fill="#1C1E21" Stroke="#E2450F" StrokeThickness="2"/><Ellipse Canvas.Left="6" Canvas.Top="14" Width="6" Height="6" Fill="#1C1E21" Stroke="#E2450F" StrokeThickness="2"/></Canvas><TextBlock Text="Настройки" Style="{StaticResource AdminIconLabel}"/></StackPanel></Button>
+              <Button x:Name="BtnAdminSettings" Style="{StaticResource AdminIconTile}" ToolTip="Настройки лаунчера"><StackPanel><Canvas Width="24" Height="24" HorizontalAlignment="Center"><Path Data="M4,7 H20 M4,17 H20" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/><Ellipse Canvas.Left="12" Canvas.Top="4" Width="6" Height="6" Fill="#1C1E21" Stroke="#FDAB01" StrokeThickness="2"/><Ellipse Canvas.Left="6" Canvas.Top="14" Width="6" Height="6" Fill="#1C1E21" Stroke="#FDAB01" StrokeThickness="2"/></Canvas><TextBlock Text="Настройки" Style="{StaticResource AdminIconLabel}"/></StackPanel></Button>
               <Button x:Name="BtnMinimizeLauncher" Style="{StaticResource AdminIconTile}" ToolTip="Свернуть лаунчер"><StackPanel><Canvas Width="24" Height="24" HorizontalAlignment="Center"><Path Data="M5,19 H19" Stroke="White" StrokeThickness="2.4" StrokeStartLineCap="Round"/></Canvas><TextBlock Text="Свернуть" Style="{StaticResource AdminIconLabel}"/></StackPanel></Button>
-              <Button x:Name="BtnRestartLauncher" Style="{StaticResource AdminIconTile}" ToolTip="Перезапустить лаунчер"><StackPanel><Canvas Width="24" Height="24" HorizontalAlignment="Center"><Path Data="M19.5,12 A7.5,7.5 0 1 1 17.3,6.7" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/><Path Data="M17.6,2.6 V7 H13.2" Stroke="#E2450F" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas><TextBlock Text="Перезапуск" Style="{StaticResource AdminIconLabel}"/></StackPanel></Button>
-              <Button x:Name="BtnAdminUpdate" Style="{StaticResource AdminIconTile}" ToolTip="Обновить лаунчер"><StackPanel><Canvas Width="24" Height="24" HorizontalAlignment="Center"><Path Data="M12,4 V14 M7.5,10 L12,14.5 L16.5,10" Stroke="#E2450F" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/><Path Data="M5,20 H19" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas><TextBlock x:Name="TxtUpdateTile" Text="Обновить" Style="{StaticResource AdminIconLabel}"/></StackPanel></Button>
-              <Button x:Name="BtnExit" Style="{StaticResource AdminIconTile}" ToolTip="Закрыть лаунчер"><StackPanel><Canvas Width="24" Height="24" HorizontalAlignment="Center"><Ellipse Canvas.Left="2.5" Canvas.Top="2.5" Width="19" Height="19" Stroke="#E2450F" StrokeThickness="2"/><Path Data="M8.5,8.5 L15.5,15.5 M15.5,8.5 L8.5,15.5" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas><TextBlock Text="Закрыть" Style="{StaticResource AdminIconLabel}"/></StackPanel></Button>
+              <Button x:Name="BtnRestartLauncher" Style="{StaticResource AdminIconTile}" ToolTip="Перезапустить лаунчер"><StackPanel><Canvas Width="24" Height="24" HorizontalAlignment="Center"><Path Data="M19.5,12 A7.5,7.5 0 1 1 17.3,6.7" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/><Path Data="M17.6,2.6 V7 H13.2" Stroke="#FDAB01" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas><TextBlock Text="Перезапуск" Style="{StaticResource AdminIconLabel}"/></StackPanel></Button>
+              <Button x:Name="BtnAdminUpdate" Style="{StaticResource AdminIconTile}" ToolTip="Обновить лаунчер"><StackPanel><Canvas Width="24" Height="24" HorizontalAlignment="Center"><Path Data="M12,4 V14 M7.5,10 L12,14.5 L16.5,10" Stroke="#FDAB01" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/><Path Data="M5,20 H19" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas><TextBlock x:Name="TxtUpdateTile" Text="Обновить" Style="{StaticResource AdminIconLabel}"/></StackPanel></Button>
+              <Button x:Name="BtnExit" Style="{StaticResource AdminIconTile}" ToolTip="Закрыть лаунчер"><StackPanel><Canvas Width="24" Height="24" HorizontalAlignment="Center"><Ellipse Canvas.Left="2.5" Canvas.Top="2.5" Width="19" Height="19" Stroke="#FDAB01" StrokeThickness="2"/><Path Data="M8.5,8.5 L15.5,15.5 M15.5,8.5 L8.5,15.5" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas><TextBlock Text="Закрыть" Style="{StaticResource AdminIconLabel}"/></StackPanel></Button>
             </UniformGrid>
 
-            <Button x:Name="BtnAdminFleet" Style="{StaticResource AdminTile}" Margin="0,10,0,0" Visibility="Collapsed"><StackPanel Orientation="Horizontal"><Canvas Width="24" Height="24" VerticalAlignment="Center"><Rectangle Canvas.Left="2" Canvas.Top="4" Width="8" Height="7" RadiusX="1.5" RadiusY="1.5" Stroke="White" StrokeThickness="2"/><Rectangle Canvas.Left="14" Canvas.Top="4" Width="8" Height="7" RadiusX="1.5" RadiusY="1.5" Stroke="White" StrokeThickness="2"/><Rectangle Canvas.Left="2" Canvas.Top="14" Width="8" Height="7" RadiusX="1.5" RadiusY="1.5" Stroke="White" StrokeThickness="2"/><Rectangle Canvas.Left="14" Canvas.Top="14" Width="8" Height="7" RadiusX="1.5" RadiusY="1.5" Stroke="#E2450F" StrokeThickness="2"/></Canvas><TextBlock Text="Кокпиты клуба: состояние и обновление" VerticalAlignment="Center" Margin="12,0,0,0"/></StackPanel></Button>
+            <Button x:Name="BtnAdminFleet" Style="{StaticResource AdminTile}" Margin="0,10,0,0" Visibility="Collapsed"><StackPanel Orientation="Horizontal"><Canvas Width="24" Height="24" VerticalAlignment="Center"><Rectangle Canvas.Left="2" Canvas.Top="4" Width="8" Height="7" RadiusX="1.5" RadiusY="1.5" Stroke="White" StrokeThickness="2"/><Rectangle Canvas.Left="14" Canvas.Top="4" Width="8" Height="7" RadiusX="1.5" RadiusY="1.5" Stroke="White" StrokeThickness="2"/><Rectangle Canvas.Left="2" Canvas.Top="14" Width="8" Height="7" RadiusX="1.5" RadiusY="1.5" Stroke="White" StrokeThickness="2"/><Rectangle Canvas.Left="14" Canvas.Top="14" Width="8" Height="7" RadiusX="1.5" RadiusY="1.5" Stroke="#FDAB01" StrokeThickness="2"/></Canvas><TextBlock Text="Кокпиты клуба: состояние и обновление" VerticalAlignment="Center" Margin="12,0,0,0"/></StackPanel></Button>
 
             <TextBlock Text="КОМПЬЮТЕР" Style="{StaticResource AdminGroup}"/>
             <UniformGrid Columns="4" Margin="-5,0">
-              <Button x:Name="BtnAdminTaskMgr" Style="{StaticResource AdminIconTile}"><StackPanel><Canvas Width="24" Height="24" HorizontalAlignment="Center"><Rectangle Canvas.Left="3" Canvas.Top="4" Width="18" Height="16" RadiusX="3" RadiusY="3" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/><Path Data="M6,13 H9 L11,9 L13,16 L15,13 H18" Stroke="#E2450F" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas><TextBlock Text="Диспетчер задач" Style="{StaticResource AdminIconLabel}"/></StackPanel></Button>
-              <Button x:Name="BtnAdminSteam" Style="{StaticResource AdminIconTile}" ToolTip="Открыть Steam"><StackPanel><Canvas Width="24" Height="24" HorizontalAlignment="Center"><Path Data="M7,8 H17 A5,5 0 0 1 17,18 H7 A5,5 0 0 1 7,8 Z" Stroke="White" StrokeThickness="2" StrokeLineJoin="Round"/><Path Data="M7,11 V15 M5,13 H9" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/><Ellipse Canvas.Left="15.2" Canvas.Top="10.2" Width="2.6" Height="2.6" Fill="#E2450F"/><Ellipse Canvas.Left="17.2" Canvas.Top="13.2" Width="2.6" Height="2.6" Fill="White"/></Canvas><TextBlock Text="Steam" Style="{StaticResource AdminIconLabel}"/></StackPanel></Button>
-              <Button x:Name="BtnAdminShutdown" Style="{StaticResource AdminIconTile}"><StackPanel><Canvas Width="24" Height="24" HorizontalAlignment="Center"><Path Data="M12,3 V11" Stroke="#E2450F" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/><Path Data="M6.8,6.8 A8,8 0 1 0 17.2,6.8" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas><TextBlock Text="Выключить ПК" Style="{StaticResource AdminIconLabel}"/></StackPanel></Button>
-              <Button x:Name="BtnAdminReboot" Style="{StaticResource AdminIconTile}"><StackPanel><Canvas Width="24" Height="24" HorizontalAlignment="Center"><Path Data="M19.5,12 A7.5,7.5 0 1 1 17.3,6.7" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/><Path Data="M17.6,2.6 V7 H13.2" Stroke="#E2450F" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas><TextBlock Text="Перезагрузить ПК" Style="{StaticResource AdminIconLabel}"/></StackPanel></Button>
+              <Button x:Name="BtnAdminTaskMgr" Style="{StaticResource AdminIconTile}"><StackPanel><Canvas Width="24" Height="24" HorizontalAlignment="Center"><Rectangle Canvas.Left="3" Canvas.Top="4" Width="18" Height="16" RadiusX="3" RadiusY="3" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/><Path Data="M6,13 H9 L11,9 L13,16 L15,13 H18" Stroke="#FDAB01" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas><TextBlock Text="Диспетчер задач" Style="{StaticResource AdminIconLabel}"/></StackPanel></Button>
+              <Button x:Name="BtnAdminSteam" Style="{StaticResource AdminIconTile}" ToolTip="Открыть Steam"><StackPanel><Canvas Width="24" Height="24" HorizontalAlignment="Center"><Path Data="M7,8 H17 A5,5 0 0 1 17,18 H7 A5,5 0 0 1 7,8 Z" Stroke="White" StrokeThickness="2" StrokeLineJoin="Round"/><Path Data="M7,11 V15 M5,13 H9" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/><Ellipse Canvas.Left="15.2" Canvas.Top="10.2" Width="2.6" Height="2.6" Fill="#FDAB01"/><Ellipse Canvas.Left="17.2" Canvas.Top="13.2" Width="2.6" Height="2.6" Fill="White"/></Canvas><TextBlock Text="Steam" Style="{StaticResource AdminIconLabel}"/></StackPanel></Button>
+              <Button x:Name="BtnAdminShutdown" Style="{StaticResource AdminIconTile}"><StackPanel><Canvas Width="24" Height="24" HorizontalAlignment="Center"><Path Data="M12,3 V11" Stroke="#FDAB01" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/><Path Data="M6.8,6.8 A8,8 0 1 0 17.2,6.8" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas><TextBlock Text="Выключить ПК" Style="{StaticResource AdminIconLabel}"/></StackPanel></Button>
+              <Button x:Name="BtnAdminReboot" Style="{StaticResource AdminIconTile}"><StackPanel><Canvas Width="24" Height="24" HorizontalAlignment="Center"><Path Data="M19.5,12 A7.5,7.5 0 1 1 17.3,6.7" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/><Path Data="M17.6,2.6 V7 H13.2" Stroke="#FDAB01" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas><TextBlock Text="Перезагрузить ПК" Style="{StaticResource AdminIconLabel}"/></StackPanel></Button>
             </UniformGrid>
 
             <DockPanel Margin="0,20,0,0">
@@ -5195,7 +5243,7 @@ function Set-HudLettering($Label, $Picture, [string]$File) {
         ShowInTaskbar="False" Topmost="True" Width="380" SizeToContent="Height" Foreground="White"
         FontFamily="Segoe UI Variable Display, Segoe UI" UseLayoutRounding="True">
   <Window.Resources>
-    <SolidColorBrush x:Key="Accent" Color="#E2450F"/>
+    <SolidColorBrush x:Key="Accent" Color="#FDAB01"/>
     <SolidColorBrush x:Key="Line" Color="#3E4145"/>
     <SolidColorBrush x:Key="PanelHighlight" Color="#69CFFF"/>
     <FontFamily x:Key="MenuFont">Segoe UI Semibold, Segoe UI</FontFamily>
@@ -5386,7 +5434,7 @@ try {
 
     $Window = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
     foreach ($name in 'BackgroundImage', 'TxtVersion', 'PcBadge', 'RunPcNumber', 'UpdateToast', 'TxtUpdateToast', 'BtnUpdateToastClose', 'BtnUpdateToastOpen', 'TxtUpdateTile', 'BottomRow', 'FactBox', 'TxtFact', 'LogoHost', 'LogoImage', 'LogoText', 'LogoLettering', 'OriginalLogo', 'FeatureBox', 'ToolsPanel',
-                      'SunsetShade', 'WelcomeArt', 'WelcomeLabel', 'WelcomePortraitImage', 'GameShortcutHint', 'StartArt', 'StartLabel', 'InfoLabel', 'InfoTitleArt', 'EquipmentDetails',
+                      'HolidaySnow', 'HolidayGarland', 'WelcomeGarland', 'WelcomeTreeLeft', 'WelcomeTreeRight', 'TxtWelcomeCockpit', 'SunsetShade', 'WelcomeArt', 'WelcomeLabel', 'GameShortcutHint', 'StartArt', 'StartLabel', 'InfoLabel', 'InfoTitleArt', 'EquipmentDetails',
                       'HeaderTools', 'TxtComputer', 'TxtClock', 'TilesHost', 'TileScroller', 'BtnScrollLeft', 'BtnScrollRight', 'RowsPanel', 'TxtEmpty', 'TxtSelected', 'TxtHint',
                       'DashHost', 'DashImage', 'LedCanvas', 'QrTelegram', 'QrSite',
                       'Overlay', 'WaitSpinner', 'OverlayLine', 'BtnOverlayCorner', 'TxtOverlayTitle', 'TxtOverlayText', 'BtnOverlay', 'AdminPanel', 'AdminUserInput', 'PasswordInput',
@@ -5396,16 +5444,14 @@ try {
         Set-Variable -Name $name -Value $Window.FindName($name) -Scope Script
     }
 
-    if (Set-ImageFile $LogoLettering 'hud\logo.png') {
-        $LogoLettering.Visibility = 'Visible'
-        $OriginalLogo.Visibility = 'Collapsed'
+    if (-not (Set-ImageFile $LogoImage 'hud\logo-winter.png' 600)) {
+        if (-not (Set-ImageFile $LogoImage 'logo.png' 600)) { $LogoText.Visibility = 'Visible' }
     }
-    elseif (-not (Set-ImageFile $LogoImage 'logo.png' 600)) { $LogoText.Visibility = 'Visible' }
     Initialize-Facts
     Initialize-Axes
     Start-AgentPoller
     Start-DeviceWatch
-    if (Set-ImageFile $BackgroundImage 'hud\sunset.jpg') { $SunsetShade.Visibility = 'Visible' }
+    if (Set-ImageFile $BackgroundImage 'hud\winter.jpg') { $SunsetShade.Visibility = 'Visible' }
     else { [void](Set-ImageFile $BackgroundImage 'background.jpg') }
     [void](Set-ImageFile $DashImage 'dash.png')
     [void](Set-ImageFile $DashOffImage 'dash-off.png')
@@ -5415,15 +5461,8 @@ try {
 
     # Шрифты приборки лежат в папке лаунчера, устанавливать их не нужно
     $fontsUri = New-Object System.Uri((Join-Path $script:Root 'fonts') + '\')
-    if (Test-Path -LiteralPath (Join-Path $script:Root 'fonts\RubikMonoOne-Regular.ttf')) {
-        $Window.Resources['DisplayFont'] = [System.Windows.Media.FontFamily]::new($fontsUri, './#Rubik Mono One')
-    }
-    if (Test-Path -LiteralPath (Join-Path $script:Root 'fonts\RussoOne-Regular.ttf')) {
-        $Window.Resources['MenuFont'] = [System.Windows.Media.FontFamily]::new($fontsUri, './#Russo One')
-    }
-    Set-HudLettering $WelcomeLabel $WelcomeArt 'hud\welcome.png'
-    [void](Set-ImageFile $WelcomePortraitImage 'hud\welcome-portrait.png')
-    Set-HudLettering $StartLabel $StartArt 'hud\start.png'
+    [void](Set-ImageFile $WelcomeTreeLeft 'hud\christmas-tree.png')
+    [void](Set-ImageFile $WelcomeTreeRight 'hud\christmas-tree.png')
     $script:DashFont = New-Object System.Windows.Media.FontFamily($fontsUri, './#Barlow Medium')
     # Race Position: номер компьютера из имени, например simrace-2 это 2
     $number = [regex]::Match($env:COMPUTERNAME, '(\d+)$')
@@ -5439,6 +5478,7 @@ try {
     # SIMRACE-14 → № 14. Если в имени нет номера, показываем имя целиком
     $pcNumber = [regex]::Match($env:COMPUTERNAME, '(\d+)$')
     $RunPcNumber.Text = ' ' + $(if ($pcNumber.Success) { [int]$pcNumber.Value } else { $env:COMPUTERNAME })
+    $TxtWelcomeCockpit.Text = $RunPcNumber.Text.Trim()
     $TxtClock.Text = (Get-Date).ToString('HH:mm')
 
     foreach ($entry in @($script:Config.apps)) {
@@ -5461,10 +5501,7 @@ try {
 
     $TilesHost.Add_SizeChanged({
         Update-TileLayout
-        Update-WelcomePortraitSize
     })
-    $SessionStart.Add_SizeChanged({ Update-WelcomePortraitSize })
-    $DashHost.Add_SizeChanged({ Update-WelcomePortraitSize })
     $TileScroller.Add_ScrollChanged({ Update-ScrollArrows })
     $BtnScrollLeft.Add_Click({ Move-TileScroll -1 })
     $BtnScrollRight.Add_Click({ Move-TileScroll 1 })
@@ -5476,6 +5513,7 @@ try {
         }
     })
     $Window.Add_SizeChanged({ Update-Proportions })
+    $Window.Add_SizeChanged({ Initialize-HolidayDecor })
     $ToolsPanel.Add_SizeChanged({ Update-FeatureWidth })
     $FeatureBox.Add_SizeChanged({ Update-FactLayout })
     $LogoHost.Add_SizeChanged({ Update-FactLayout })
@@ -5662,6 +5700,7 @@ try {
     # Лаунчер развернули кнопкой на панели задач
     $Window.Add_StateChanged({
         if ($script:ServiceMode -and $Window.WindowState -ne 'Minimized') { Exit-ServiceMode }
+        Update-HolidayAnimations
     })
     $Window.Add_Closing({
         param($sender, $e)
@@ -5672,6 +5711,7 @@ try {
         if (-not [SimraceNative]::InstallKeyGuard()) { Write-Log 'Не удалось включить перехват клавиш' }
     })
     $Window.Add_Loaded({
+        Initialize-HolidayDecor
         $maintenance = Invoke-Agent @{ action = 'status' } 500
         if ($maintenance.steamMaintenance) { Update-SteamMaintenanceWindow $maintenance.steamMaintenance }
         Update-Proportions
@@ -5717,6 +5757,7 @@ try {
                 Update-CancelledLaunch
             }
             if ($script:TickCount % 4 -eq 0) {
+                Update-HolidayAnimations
                 # Проводник мог перезапуститься и вернуть панель
                 if (-not $script:ServiceMode) { [SimraceNative]::SetTaskbarVisible($false) }
                 Update-MixerLevels
