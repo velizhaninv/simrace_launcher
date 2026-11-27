@@ -3503,7 +3503,11 @@ function Get-DefaultAdminName {
 # Показывает текущий язык в статус-баре и рядом с паролем
 function Update-LayoutLabel {
     $language = [SimraceNative]::CurrentLanguage()
-    if (-not $language) { return }
+    if (-not $language) {
+        $culture = [System.Windows.Input.InputLanguageManager]::Current.CurrentInputLanguage
+        if ($culture -and $culture.TwoLetterISOLanguageName -ne 'iv') { $language = $culture.TwoLetterISOLanguageName.ToUpperInvariant() }
+    }
+    if (-not $language) { $language = '—' }
     if ($BtnStatusLang.Content -ne $language) { $BtnStatusLang.Content = $language }
     if ($BtnLayout.Content -ne $language) { $BtnLayout.Content = $language }
 }
@@ -5309,7 +5313,19 @@ function Set-HudLettering($Label, $Picture, [string]$File) {
             </Border>
             <TextBlock Text="Пароль" FontSize="16" Foreground="{StaticResource Muted}" Margin="0,0,0,8"/>
             <DockPanel>
-              <Button x:Name="BtnLayout" DockPanel.Dock="Right" Style="{StaticResource AdminGhost}" Padding="0" Width="72" Margin="10,0,0,0" Focusable="False" ToolTip="Сменить раскладку"/>
+              <Button x:Name="BtnLayout" DockPanel.Dock="Right" Style="{StaticResource StatusButton}" Content="—" Width="72" MinHeight="46" FontSize="18" Margin="10,0,0,0" Focusable="False" ToolTip="Язык ввода, нажми, чтобы сменить">
+                <Button.Template>
+                  <ControlTemplate TargetType="Button">
+                    <Border x:Name="LanguageBox" Background="#1C1E21" BorderBrush="#2E3135" BorderThickness="1" CornerRadius="12" Padding="8,6">
+                      <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="LanguageBox" Property="BorderBrush" Value="{StaticResource Accent}"/></Trigger>
+                      <Trigger Property="IsPressed" Value="True"><Setter TargetName="LanguageBox" Property="Background" Value="#2C2E32"/></Trigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </Button.Template>
+              </Button>
               <Ellipse x:Name="LampCaps" DockPanel.Dock="Right" Width="12" Height="12" Margin="14,0,4,0" Fill="#FFB020" Visibility="Hidden" VerticalAlignment="Center" ToolTip="Включён Caps Lock">
                 <Ellipse.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="0" Color="#FFB020" Opacity="0.9"/></Ellipse.Effect>
               </Ellipse>
