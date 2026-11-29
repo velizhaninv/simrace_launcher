@@ -3552,22 +3552,14 @@ function Set-AdminAuthMode([string]$Mode) {
     $pin = $Mode -eq 'pin'
     $AdminUserLabel.Visibility = $(if ($pin) { 'Collapsed' } else { 'Visible' })
     $AdminUserBox.Visibility = $AdminUserLabel.Visibility
-    $AdminLoginHint.Text = $(if ($pin) { 'Введи PIN-код для управления лаунчером.' } elseif ($script:AdminAfterAuth) { 'Подтверди действие паролем администратора Windows.' } else { 'Вход с правами администратора Windows.' })
+    $AdminLoginHint.Text = $(if ($pin) { 'Введи PIN-код для управления лаунчером.' } else { 'Вход с паролем администратора Windows.' })
     $AdminPasswordLabel.Text = $(if ($pin) { 'PIN-код' } else { 'Пароль Windows' })
-    $BtnAdminAuthMode.Content = $(if ($script:AdminAfterAuth) { 'Отмена' } elseif ($pin) { 'Войти с паролем Windows' } else { 'Войти по PIN' })
+    $BtnAdminAuthMode.Content = $(if ($pin) { 'Войти с паролем Windows' } else { 'Войти по PIN' })
     $BtnLayout.Visibility = $(if ($pin) { 'Collapsed' } else { 'Visible' })
     $LampCaps.Visibility = 'Hidden'
     $PasswordInput.MaxLength = $(if ($pin) { 4 } else { 0 })
     $PasswordInput.Clear()
     $TxtAdminError.Visibility = 'Collapsed'
-}
-
-function Show-WindowsAdminLogin($Continuation) {
-    $script:AdminAfterAuth = $Continuation
-    Set-AdminAuthMode 'windows'
-    Set-AdminPage 'login'
-    if (-not $AdminUserInput.Text) { $AdminUserInput.Text = Get-DefaultAdminName }
-    if ($AdminUserInput.Text) { [void]$PasswordInput.Focus() } else { [void]$AdminUserInput.Focus() }
 }
 
 function Show-AdminPanel {
@@ -3579,7 +3571,6 @@ function Show-AdminPanel {
     $TxtAdminError.Visibility = 'Collapsed'
     $script:AdminToken = $null
     Start-UwfStatusCheck
-    $script:AdminAfterAuth = $null
     Set-AdminAuthMode 'pin'
     Set-AdminPage 'login'
     $AdminPanel.Visibility = 'Visible'
@@ -3587,7 +3578,6 @@ function Show-AdminPanel {
 }
 
 function Hide-AdminPanel {
-    $script:AdminAfterAuth = $null
     $PasswordInput.Clear()
     if ($script:AdminToken) { [void](Invoke-Agent @{ action = 'logout'; token = $script:AdminToken }) }
     $script:AdminToken = $null
@@ -3622,7 +3612,7 @@ function Exit-ServiceMode {
     Restore-LauncherWindow
 }
 
-# PIN выдаёт ограниченный ключ службы. Пароль Windows повышает права до закрытия панели.
+# PIN и пароль Windows открывают все действия панели через временный ключ службы.
 function Submit-AdminLogin {
     $user = $AdminUserInput.Text.Trim()
     $allowed = $false
@@ -3646,11 +3636,10 @@ function Submit-AdminLogin {
             $token = $response.token
             if ($response.error) { $errorText = [string]$response.error }
         }
-        elseif (-not $script:AdminAfterAuth) {
+        else {
             try { $allowed = [SimraceNative]::IsAdminPassword($user, $PasswordInput.Password) }
             catch { Write-Log 'Не удалось проверить пароль Windows' }
         }
-        else { $errorText = 'Служба не отвечает. Повтори позже.' }
     }
     $PasswordInput.Clear()
     if (-not $allowed) {
@@ -3661,17 +3650,6 @@ function Submit-AdminLogin {
     }
     Write-Log $(if ($pin) { 'Панель открыта по PIN' } else { 'Панель открыта с паролем Windows' })
     $script:AdminToken = $token
-    $continuation = $script:AdminAfterAuth
-    $script:AdminAfterAuth = $null
-    if ($continuation) {
-        Set-AdminPage 'menu'
-        switch ($continuation.Kind) {
-            'pending' { Invoke-AdminPending }
-            'open' { Open-AdminWindow $continuation.File $continuation.Title }
-            'taskmgr' { Open-TaskManager }
-        }
-        return
-    }
     $status = Invoke-Agent @{ action = 'status' }
     $TxtAdminNote.Text = $(if ($status) { "Версия лаунчера: $($status.version)" } else { 'Служба лаунчера не запущена: обновление и блокировка недоступны. Обнови лаунчер командой на этом компьютере.' })
     $TxtAdminNote.Foreground = $Window.FindResource('Muted')
@@ -3690,7 +3668,7 @@ function Show-AdminNote([string]$Text) {
     Set-AdminPage 'menu'
 }
 
-# Подтверждение действия с перезагрузкой. Отключение UWF требует пароль Windows.
+# Подтверждение действия с перезагрузкой после входа по PIN или паролю Windows.
 function Show-AdminConfirm([string]$Action, [string]$Title, [string]$Text, [string]$Button) {
     if (-not $script:AdminToken) {
         Show-AdminNote 'Служба лаунчера не запущена. Обнови лаунчер командой на этом компьютере.'
@@ -3740,7 +3718,6 @@ function Invoke-AdminPending {
         'shutdown' { @{ action = 'shutdown'; token = $script:AdminToken } }
     }
     $response = Invoke-Agent $request 3000
-    if ($response -and $response.requiresWindowsAuth) { Show-WindowsAdminLogin @{ Kind = 'pending' }; return }
     if (-not $response -or -not $response.ok) {
         Show-AdminNote $(if ($response) { [string]$response.error } else { 'Служба лаунчера не ответила.' })
         return
@@ -3752,11 +3729,10 @@ function Invoke-AdminPending {
     else { $script:AgentPollUntil = (Get-Date).AddMinutes(3) }
 }
 
-# Системные окна требуют пароль Windows. Если службы нет, Windows спросит пароль сама.
+# Окна открывает служба после входа в панель. Если службы нет, Windows спросит пароль сама.
 function Open-AdminWindow([string]$FileName, [string]$Title) {
     if ($script:AdminToken) {
         $response = Invoke-Agent @{ action = 'open'; token = $script:AdminToken; file = $FileName }
-        if ($response -and $response.requiresWindowsAuth) { Show-WindowsAdminLogin @{ Kind = 'open'; File = $FileName; Title = $Title }; return }
         if ($response -and $response.ok) {
             $script:BringTitle = $Title
             $script:BringUntil = (Get-Date).AddSeconds(15)
@@ -3771,7 +3747,6 @@ function Open-AdminWindow([string]$FileName, [string]$Title) {
 function Open-TaskManager {
     if ($script:AdminToken) {
         $response = Invoke-Agent @{ action = 'open'; token = $script:AdminToken; file = 'taskmgr' }
-        if ($response -and $response.requiresWindowsAuth) { Show-WindowsAdminLogin @{ Kind = 'taskmgr' }; return }
         if ($response -and $response.ok) {
             $script:BringTitle = 'Диспетчер задач|Task Manager'
             $script:BringUntil = (Get-Date).AddSeconds(15)
@@ -5608,7 +5583,6 @@ try {
     $script:LockTried = $false
     $script:AdminToken = $null
     $script:AdminAuthMode = 'pin'
-    $script:AdminAfterAuth = $null
     $script:AdminPending = ''
     $script:AdminLastUse = [datetime]::MinValue
     $script:UwfOn = $null
@@ -5832,15 +5806,8 @@ try {
 
     $BtnAdminLogin.Add_Click({ Submit-AdminLogin })
     $BtnAdminAuthMode.Add_Click({
-        if ($script:AdminAfterAuth) {
-            $script:AdminAfterAuth = $null
-            $PasswordInput.Clear()
-            Set-AdminPage 'menu'
-        }
-        else {
-            Set-AdminAuthMode $(if ($script:AdminAuthMode -eq 'pin') { 'windows' } else { 'pin' })
-            [void]$PasswordInput.Focus()
-        }
+        Set-AdminAuthMode $(if ($script:AdminAuthMode -eq 'pin') { 'windows' } else { 'pin' })
+        [void]$PasswordInput.Focus()
     })
     $SteamMaintenanceBanner = $Window.FindName('SteamMaintenanceBanner')
     $BtnRestartLauncher.Add_Click({ Close-Launcher 2 })

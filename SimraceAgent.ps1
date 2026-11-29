@@ -2,7 +2,7 @@
 <#
   Служба лаунчера. Работает от имени SYSTEM, запускается задачей при загрузке компьютера.
   Локальные команды проверяются временным ключом после PIN или пароля Windows.
-  PIN даёт ограниченный доступ, системные окна и отключение UWF требуют пароль Windows.
+  PIN и пароль Windows дают доступ ко всем действиям локальной панели.
   Пароль не записывается ни на диск, ни в журнал.
 #>
 $ErrorActionPreference = 'Stop'
@@ -15,9 +15,6 @@ $script:State = 'idle'           # idle, updating, await-decision
 $script:Message = ''
 $script:Token = $null
 $script:TokenUntil = [datetime]::MinValue
-$script:TokenRole = ''
-$script:PinFailures = 0
-$script:PinLockedUntil = [datetime]::MinValue
 $script:UpdateProcess = $null
 $script:UpdateOk = $true
 $script:OverlayNext = [datetime]::MinValue
@@ -1100,10 +1097,6 @@ function Test-LauncherPin([string]$Pin) {
     finally { $derive.Dispose() }
 }
 
-function Get-WindowsAuthRequired {
-    return @{ ok = $false; requiresWindowsAuth = $true; error = 'Для этого действия нужен пароль администратора Windows.' }
-}
-
 function Test-Token($Request) {
     if (-not $script:Token -or [string]$Request.token -ne $script:Token -or (Get-Date) -gt $script:TokenUntil) { throw 'Войди в панель заново.' }
     $script:TokenUntil = (Get-Date).AddMinutes(30)
@@ -1156,27 +1149,13 @@ function Invoke-Request($Request) {
             return @{ ok = $true }
         }
         'auth-pin' {
-            $now = Get-Date
-            if ($now -lt $script:PinLockedUntil) {
-                $seconds = [int][Math]::Ceiling(($script:PinLockedUntil - $now).TotalSeconds)
-                return @{ ok = $false; error = "Слишком много попыток. Подожди $seconds сек." }
-            }
             if (-not (Test-LauncherPin ([string]$Request.pin))) {
-                $script:PinFailures++
-                if ($script:PinFailures -ge 5) {
-                    $script:PinLockedUntil = $now.AddSeconds(30)
-                    $script:PinFailures = 0
-                    return @{ ok = $false; error = 'Слишком много попыток. Подожди 30 сек.' }
-                }
                 return @{ ok = $false; error = 'Неверный PIN-код' }
             }
-            $script:PinFailures = 0
-            $script:PinLockedUntil = [datetime]::MinValue
             $script:Token = [guid]::NewGuid().ToString('N')
-            $script:TokenRole = 'pin'
-            $script:TokenUntil = $now.AddMinutes(30)
+            $script:TokenUntil = (Get-Date).AddMinutes(30)
             Write-Log 'Вход в панель по PIN'
-            return @{ ok = $true; token = $script:Token; role = 'pin' }
+            return @{ ok = $true; token = $script:Token }
         }
         'auth' {
             $allowed = $false
@@ -1187,14 +1166,12 @@ function Invoke-Request($Request) {
                 return @{ ok = $false; error = 'Неверный пароль или это не администратор' }
             }
             Write-Log "Вход в панель: $($Request.user)"
-            $script:TokenRole = 'admin'
             $script:Token = [guid]::NewGuid().ToString('N')
             $script:TokenUntil = (Get-Date).AddMinutes(30)
-            return @{ ok = $true; token = $script:Token; role = 'admin' }
+            return @{ ok = $true; token = $script:Token }
         }
         'logout' {
             Test-Token $Request
-            $script:TokenRole = ''
             $script:Token = $null
             return @{ ok = $true }
         }
@@ -1211,7 +1188,6 @@ function Invoke-Request($Request) {
         'update' {
             Test-Token $Request
             $filter = Get-UwfFilter
-            if ($filter -and $filter.CurrentEnabled -and $script:TokenRole -ne 'admin') { return Get-WindowsAuthRequired }
             if ($filter -and $filter.CurrentEnabled) {
                 Set-Pending 'update'
                 try { Set-Uwf $false }
@@ -1227,7 +1203,6 @@ function Invoke-Request($Request) {
         }
         'uwf' {
             Test-Token $Request
-            if (-not [bool]$Request.enable -and $script:TokenRole -ne 'admin') { return Get-WindowsAuthRequired }
             Set-Uwf ([bool]$Request.enable)
             Restart-Pc
             return @{ ok = $true; reboot = $true }
@@ -1245,8 +1220,6 @@ function Invoke-Request($Request) {
         }
         'open' {
             Test-Token $Request
-            # Окна запускаются от SYSTEM и могут менять защиту или запускать команды.
-            if ($script:TokenRole -ne 'admin') { return Get-WindowsAuthRequired }
             $name = [string]$Request.file
             if ('UwfPanel.ps1', 'LauncherSettings.ps1', 'Fleet.ps1', 'Stats.ps1', 'taskmgr' -notcontains $name) { throw 'Неизвестное окно.' }
             $powershell = Join-Path $PSHOME 'powershell.exe'
