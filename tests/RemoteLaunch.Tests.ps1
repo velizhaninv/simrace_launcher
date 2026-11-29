@@ -111,6 +111,17 @@ Assert ($result.Body.ok -and $script:LastWebCommand.account -eq 'club-b' -and $s
 $req.HttpMethod='GET'
 Assert ((Invoke-Api $ctx '/api/launch-game').Code -eq 405) 'State-changing GET accepted'
 'PASS: web authentication, CSRF, exact cockpit validation, catalog, chosen-account command forwarding, POST requirement'
+Add-Type @'
+public static class SimraceNative {
+ public static System.IntPtr UtilityWindow = new System.IntPtr(123);
+ public static bool UtilityShown = true;
+ public static System.IntPtr FindUtilityWindow(int[] pids) { return UtilityWindow; }
+ public static bool ShowUtilityAboveLauncher(System.IntPtr window) { return UtilityShown; }
+}
+'@
+function Get-Process { param($Name,$ErrorAction) @([pscustomobject]@{Id=123;SessionId=1}) }
+$Window=[pscustomobject]@{Topmost=$true}
+$script:LauncherSessionId=1
 # Radmin is a fixed utility, never an arbitrary remote executable.
 $script:LaunchGameCmd=$null;$script:LauncherReport|Add-Member NoteProperty supportsRemoteRadmin $true -Force
 $script:Allowed=$false
@@ -127,7 +138,7 @@ function Start-Utility($Utility,[switch]$ReportErrors){
  $script:UtilityCalls++;Assert $ReportErrors 'Radmin errors not propagated'
  if($script:UtilityFails){throw 'Radmin missing'}
 }
-$script:RadminUtility=[pscustomobject]@{Name='Radmin VPN'};$script:UtilityCalls=0
+$script:RadminUtility=[pscustomobject]@{Name='Radmin VPN';Watch=@('RvRvpnGui')};$script:UtilityCalls=0
 $gameSession=$script:Session=@{Stage='running';marker='keep-game'}
 Update-RemoteRadmin $script:RadminCmd
 Assert ($script:UtilityCalls -eq 1 -and $script:RadminAck -eq $radminId -and -not $script:RadminError -and $script:Session.marker -eq 'keep-game') 'Radmin open modified game or failed'
@@ -140,3 +151,87 @@ $script:UtilityFails=$true
 Update-RemoteRadmin ([pscustomobject]@{id='failure-radmin';expires=[string][datetime]::UtcNow.AddSeconds(30).Ticks})
 Assert ($script:RadminError -eq 'Radmin missing') 'Radmin launch failure hidden'
 'PASS: Radmin source auth, fixed utility command, duplicate suppression, conflict, game preserved, ack and launch error'
+# PersonaName is the UI label; AccountName remains the launch ID.
+$script:RemoteCatalog=$null
+$script:SteamRoot=Join-Path ([IO.Path]::GetTempPath()) ('simrace-persona-'+[guid]::NewGuid().ToString('N'))
+New-Item (Join-Path $script:SteamRoot 'config') -ItemType Directory -Force|Out-Null
+'"users" { "76561198000000001" { "AccountName" "club-a" "PersonaName" "SimRace14" } "76561198000000002" { "AccountName" "club-b" "PersonaName" "Second \"Driver\"" } }'|Set-Content (Join-Path $script:SteamRoot 'config/loginusers.vdf')
+try {
+ $catalog=Get-RemoteLaunchCatalog
+ Assert ($catalog.accounts.Count -eq 2 -and $catalog.accounts[0].id -eq 'club-a' -and $catalog.accounts[0].name -eq 'SimRace14' -and $catalog.accounts[1].name -eq 'Second "Driver"') 'Steam nickname or internal login parsed incorrectly'
+ $script:LauncherReport=[pscustomobject]@{launchCatalog=$catalog;supportsLaunchCancel=$true;game='';paused=$false;endSessionTarget='';remoteLaunch=$null}
+ $script:LaunchGameCmd=$null;$script:RadminCmd=$null;$script:LauncherSeen=Get-Date
+ $c.account='club-a';$c.requestId='nickname-account-test'
+ Assert ((Invoke-NetRequest $c $ip).ok -and $script:LaunchGameCmd.account -eq 'club-a') 'Nickname selection did not retain login ID'
+}finally{Remove-Item $script:SteamRoot -Recurse -Force}
+Import-Functions 'SimraceLauncher.ps1' @('Update-RemoteLaunchCancel')
+$launch=$script:LaunchGameCmd
+$cancel=[pscustomobject]@{action='cancel-launch';launchId=$launch.id}
+$script:Allowed=$false
+Assert (-not (Invoke-NetRequest $cancel $ip).ok) 'Unauthorized cancellation accepted'
+$script:Allowed=$true
+Assert ((Invoke-NetRequest $cancel $ip).cancellingLaunch) 'Pending launch cancellation rejected'
+$cancelId=$script:CancelLaunchCmd.id
+Assert ((Invoke-NetRequest $cancel $ip).ok -and $script:CancelLaunchCmd.id -eq $cancelId) 'Duplicate cancellation queued twice'
+$script:Session=$null;$script:RemoteLaunchStatus=@{id='earlier';state='finished'};$script:CancelLaunchAck='';$script:Starts=0
+Update-RemoteLaunchCancel $script:CancelLaunchCmd
+Assert ($script:RemoteLaunchStatus.state -eq 'cancelled' -and $script:CancelLaunchAck -eq $cancelId) 'Pre-delivery cancellation not applied'
+Update-RemoteGameLaunch $launch
+Assert ($script:Starts -eq 0) 'Cancelled late-delivered game command executed'
+$ack=[pscustomobject]@{action='status';cancelLaunchAck='wrong';cancelLaunchError='';session=$false;supportsLaunchCancel=$true}
+$null=Invoke-Request $ack
+Assert ($script:CancelLaunchCmd.id -eq $cancelId) 'Wrong cancellation ack cleared queue'
+$ack.cancelLaunchAck=$cancelId;$null=Invoke-Request $ack
+Assert (-not $script:CancelLaunchCmd -and -not $script:LaunchGameCmd) 'Cancellation did not clear pending launch'
+Assert ((Invoke-NetRequest $cancel $ip).duplicate) 'Acknowledged cancel did not deduplicate'
+function Find-SessionGameWindow($s){[IntPtr]::Zero}
+function Stop-Launch{$script:StopLaunchCalls++;$script:Session=$null}
+$script:StopLaunchCalls=0;$script:TimerState='running'
+$script:Session=@{RemoteLaunchId='waiting';Stage='waiting-login';Seen=$false;GameUp=$false}
+$script:RemoteLaunchStatus=@{id='waiting';state='waiting-account'}
+$cmd=[pscustomobject]@{id='cancel-wait';launchId='waiting';expires=[string][datetime]::UtcNow.AddSeconds(30).Ticks}
+Update-RemoteLaunchCancel $cmd
+Assert ($script:StopLaunchCalls -eq 1 -and -not $script:Session -and $script:TimerState -eq 'running') 'Waiting-login cancellation did not preserve club session'
+$script:Session=@{RemoteLaunchId='running';Seen=$true;GameUp=$true}
+$cmd.id='cancel-running';$cmd.launchId='running'
+Update-RemoteLaunchCancel $cmd
+Assert ($script:CancelLaunchError -and $script:StopLaunchCalls -eq 1 -and $script:Session.RemoteLaunchId -eq 'running') 'Already running game was closed'
+$cmd.id='wrong-target';$cmd.launchId='another'
+Update-RemoteLaunchCancel $cmd
+Assert ($script:StopLaunchCalls -eq 1 -and $script:CancelLaunchError) 'Cancellation affected another launch'
+# Radmin acknowledgement follows observed foreground success, not process start.
+$script:UtilityFails=$false;$script:RadminOpening=$null;$script:RadminAck='';[SimraceNative]::UtilityWindow=[IntPtr]::Zero
+$rc=[pscustomobject]@{id='radmin-visible';expires=[string][datetime]::UtcNow.AddSeconds(30).Ticks}
+$before=$script:UtilityCalls
+Update-RemoteRadmin $rc
+Assert (-not $script:RadminAck -and $script:RadminOpening -and $script:UtilityCalls -eq ($before+1)) 'Radmin acknowledged before window existed'
+[SimraceNative]::UtilityWindow=[IntPtr]123;[SimraceNative]::UtilityShown=$false
+Update-RemoteRadmin $rc
+Assert (-not $script:RadminAck -and $script:UtilityCalls -eq ($before+1)) 'Radmin acknowledged behind launcher or restarted repeatedly'
+[SimraceNative]::UtilityShown=$true
+Update-RemoteRadmin $rc
+Assert ($script:RadminAck -eq $rc.id -and -not $script:RadminError -and -not $Window.Topmost) 'Radmin foreground success not acknowledged'
+$rc.id='radmin-timeout';[SimraceNative]::UtilityWindow=[IntPtr]::Zero
+Update-RemoteRadmin $rc
+$script:RadminOpening.until=(Get-Date).AddSeconds(-1)
+Update-RemoteRadmin $rc
+Assert ($script:RadminError -and $script:RadminAck -eq $rc.id) 'Radmin visibility timeout hidden'
+'PASS: nickname labels/login IDs, pending and Steam-login cancellation, stale command suppression, exact-target/running-game guards, Radmin foreground/timeout acknowledgement'
+$script:CancelLaunchCmd=$null;$script:CancelLaunchLastId='';$script:CancelLaunchError=''
+$script:LaunchGameCmd=$null;$script:RadminCmd=$null;$script:LauncherSeen=Get-Date
+$script:LauncherReport=[pscustomobject]@{supportsLaunchCancel=$true;remoteLaunch=@{id='api-cancel-target';state='waiting-account'}}
+$req.HttpMethod='POST';$req.Body=@{name='SIMRACE-1';launchId='api-cancel-target'}
+$script:Authenticated=$false
+Assert ((Invoke-Api $ctx '/api/cancel-launch').Code -eq 401) 'Cancel API leaked without auth'
+$script:Authenticated=$true;$req.Headers.Clear()
+Assert ((Invoke-Api $ctx '/api/cancel-launch').Code -eq 403) 'Cancel API missing CSRF protection'
+$req.Headers['X-Simrace']='1';$req.Body.name='outside'
+Assert ((Invoke-Api $ctx '/api/cancel-launch').Code -eq 400) 'Cancel API accepted unknown cockpit'
+$req.Body.name='SIMRACE-1'
+Assert ((Invoke-Api $ctx '/api/cancel-launch').Body.cancellingLaunch -and $script:CancelLaunchCmd.launchId -eq 'api-cancel-target') 'Cancel API lost exact target'
+$req.HttpMethod='GET'
+Assert ((Invoke-Api $ctx '/api/cancel-launch').Code -eq 405) 'Cancel API permits GET'
+$script:CancelLaunchCmd.expires=[string][datetime]::UtcNow.AddSeconds(-1).Ticks
+Update-AgentState
+Assert (-not $script:CancelLaunchCmd -and $script:CancelLaunchError) 'Cancel timeout not reported'
+'PASS: cancel API auth/CSRF/POST/cockpit validation, exact ID forwarding, expiry'

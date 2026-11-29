@@ -328,6 +328,15 @@ function Invoke-Api($Context, [string]$Path) {
             Write-Log "Команда $action с $ip`: $($names -join ', ')"
             return Send-Json $Context @{ ok = $true; results = (Invoke-CockpitCommand $names "{`"action`":`"$action`"}" $lines) }
         }
+        '/api/cancel-launch' {
+            if ($request.HttpMethod -ne 'POST') { return Send-Json $Context @{ ok = $false; error = 'Нужен POST-запрос.' } 405 }
+            $body = Read-Body $request
+            $name = [string]$body.name
+            if ($script:Names -notcontains $name) { return Send-Json $Context @{ ok = $false; error = 'Неизвестный кокпит.' } 400 }
+            $command = @{ action = 'cancel-launch'; launchId = [string]$body.launchId }
+            $results = Invoke-CockpitCommand @($name) ($command | ConvertTo-Json -Compress)
+            return Send-Json $Context $results[$name]
+        }
         '/api/open-radmin' {
             if ($request.HttpMethod -ne 'POST') { return Send-Json $Context @{ ok = $false; error = 'Нужен POST-запрос.' } 405 }
             $body = Read-Body $request

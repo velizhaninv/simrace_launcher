@@ -379,6 +379,40 @@ public static class SimraceNative
         return result;
     }
 
+    public static IntPtr FindUtilityWindow(int[] processIds)
+    {
+        IntPtr result = IntPtr.Zero;
+        long best = 0;
+        EnumWindows(delegate(IntPtr window, IntPtr parameter)
+        {
+            uint pid;
+            GetWindowThreadProcessId(window, out pid);
+            if (Array.IndexOf(processIds, (int)pid) < 0 || GetWindow(window, 4) != IntPtr.Zero) return true;
+            if ((GetWindowLong(window, -20) & 0x80) != 0) return true;
+            StringBuilder title = new StringBuilder(256);
+            if (GetWindowText(window, title, title.Capacity) == 0) return true;
+            RECT rect;
+            if (!GetWindowRect(window, out rect)) return true;
+            long area = Math.Abs((long)rect.Right - rect.Left) * Math.Abs((long)rect.Bottom - rect.Top);
+            if (area <= best) return true;
+            result = window; best = area;
+            return true;
+        }, IntPtr.Zero);
+        return result;
+    }
+
+    public static bool ShowUtilityAboveLauncher(IntPtr window)
+    {
+        if (window == IntPtr.Zero) return false;
+        ShowWindow(window, 9);
+        ShowWindow(window, 5);
+        // Raise, then remove temporary topmost so the utility does not stay above games forever.
+        SetWindowPos(window, new IntPtr(-1), 0, 0, 0, 0, 0x0043);
+        SetWindowPos(window, new IntPtr(-2), 0, 0, 0, 0, 0x0043);
+        ForceForeground(window);
+        return IsWindowVisible(window) && GetForegroundWindow() == window;
+    }
+
     // Возвращает скрытое окно на экран. false: Windows не дала это сделать, например программа запущена от администратора.
     public static bool ShowHiddenWindow(IntPtr window)
     {
@@ -3994,7 +4028,11 @@ function Get-RemoteLaunchCatalog {
                 $text = Get-Content -LiteralPath $vdf -Raw -Encoding UTF8
                 foreach ($block in [regex]::Matches($text, '"\d{17}"\s*\{([^}]*)\}')) {
                     $name = [regex]::Match($block.Groups[1].Value, '(?i)"AccountName"\s+"([^"\r\n]+)"')
-                    if ($name.Success -and $accounts -cnotcontains $name.Groups[1].Value) { $accounts += $name.Groups[1].Value }
+                    if ($name.Success -and @($accounts | ForEach-Object { $_.id }) -cnotcontains $name.Groups[1].Value) {
+                        $nick = [regex]::Match($block.Groups[1].Value, '(?i)"PersonaName"\s+"((?:\\.|[^"\\])*)"')
+                        $label = $(if ($nick.Success -and $nick.Groups[1].Value.Trim()) { $nick.Groups[1].Value.Replace('\"','"').Replace('\\','\') } else { $name.Groups[1].Value })
+                        $accounts += @{ id = $name.Groups[1].Value; name = $label }
+                    }
                 }
             }
             catch { Write-Log 'Не удалось прочитать список сохранённых аккаунтов Steam' }
@@ -4013,24 +4051,65 @@ function Update-RemoteRadmin($Command) {
     if (-not $id -or $id -eq $script:RadminAck) { return }
     $expires = 0L
     if (-not [long]::TryParse([string]$Command.expires, [ref]$expires) -or [datetime]::UtcNow.Ticks -ge $expires) { return }
-    $script:RadminAck = $id
     $script:RadminError = ''
     try {
         if ($script:SteamMaintenance -or $script:RemoteSessionEnd) { throw 'Кокпит выполняет обслуживание или завершает сеанс.' }
         if (-not $script:RadminUtility) { throw 'Radmin VPN не настроен на этом ПК.' }
-        # Удалённая команда всегда открывает окно, не переключает его в скрытое состояние.
-        $script:ForegroundBeforeClick = [IntPtr]::Zero
-        Start-Utility $script:RadminUtility -ReportErrors
-        $script:BringTitle = 'Radmin VPN'
-        $script:BringUntil = (Get-Date).AddSeconds(15)
-        Write-Log 'Radmin VPN открыт удалённой командой'
+        if (-not $script:RadminOpening -or $script:RadminOpening.id -ne $id) {
+            $script:RadminOpening = @{ id = $id; until = (Get-Date).AddSeconds(15) }
+            $script:ForegroundBeforeClick = [IntPtr]::Zero
+            Start-Utility $script:RadminUtility -ReportErrors
+        }
+        $processes = @(Get-Process -Name $script:RadminUtility.Watch -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $script:LauncherSessionId })
+        $windowHandle = [SimraceNative]::FindUtilityWindow([int[]]@($processes | ForEach-Object { $_.Id }))
+        if ($windowHandle -ne [IntPtr]::Zero) {
+            $Window.Topmost = $false
+            if ([SimraceNative]::ShowUtilityAboveLauncher($windowHandle)) {
+                $script:RadminAck = $id
+                $script:RadminOpening = $null
+                Write-Log 'Окно Radmin VPN показано поверх лаунчера'
+                return
+            }
+        }
+        if ((Get-Date) -ge $script:RadminOpening.until) { throw 'Не удалось вывести окно Radmin VPN поверх лаунчера.' }
     }
-    catch { $script:RadminError = $_.Exception.Message; Write-Log "Radmin VPN: $($script:RadminError)" }
+    catch {
+        $script:RadminAck = $id
+        $script:RadminOpening = $null
+        $script:RadminError = $_.Exception.Message
+        Write-Log "Radmin VPN: $($script:RadminError)"
+    }
+}
+
+function Update-RemoteLaunchCancel($Command) {
+    $id = [string]$Command.id
+    if (-not $id -or $id -eq $script:CancelLaunchAck) { return }
+    $expires = 0L
+    if (-not [long]::TryParse([string]$Command.expires, [ref]$expires) -or [datetime]::UtcNow.Ticks -ge $expires) { return }
+    $script:CancelLaunchAck = $id
+    $script:CancelLaunchError = ''
+    try {
+        $launchId = [string]$Command.launchId
+        if (-not $launchId) { throw 'Не указан отменяемый запуск.' }
+        if ($script:Session) {
+            if ($script:Session.RemoteLaunchId -cne $launchId) { throw 'На ПК уже другой запуск. Обнови панель.' }
+            if ($script:Session.Seen -or $script:Session.GameUp -or (Find-SessionGameWindow $script:Session) -ne [IntPtr]::Zero) { throw 'Игра уже запущена. Используй завершение сеанса.' }
+            Stop-Launch
+        }
+        elseif ($script:RemoteLaunchStatus -and $script:RemoteLaunchStatus.state -in 'launching', 'waiting-account', 'running' -and $script:RemoteLaunchStatus.id -cne $launchId) { throw 'На ПК уже другой запуск. Обнови панель.' }
+        # Tombstone covers a game command already read by the poller but not yet applied.
+        $script:CancelledRemoteLaunchId = $launchId
+        $script:LaunchGameAck = $launchId
+        $script:LaunchGameError = ''
+        $script:RemoteLaunchStatus = @{ id = $launchId; state = 'cancelled'; message = 'Запуск отменён'; game = '' }
+        Write-Log 'Удалённый запуск отменён'
+    }
+    catch { $script:CancelLaunchError = $_.Exception.Message; Write-Log "Отмена запуска: $($script:CancelLaunchError)" }
 }
 
 function Update-RemoteGameLaunch($Command) {
     $id = [string]$Command.id
-    if (-not $id -or $id -eq $script:LaunchGameAck) { return }
+    if (-not $id -or $id -eq $script:LaunchGameAck -or $id -eq $script:CancelledRemoteLaunchId) { return }
     $expires = 0L
     if (-not [long]::TryParse([string]$Command.expires, [ref]$expires) -or [datetime]::UtcNow.Ticks -ge $expires) { return }
     # Отмечаем команду до запуска, повторная доставка не запустит второй экземпляр.
@@ -4046,7 +4125,7 @@ function Update-RemoteGameLaunch($Command) {
         $script:RemoteCatalogUntil = [datetime]::MinValue
         $catalog = Get-RemoteLaunchCatalog
         $account = [string]$Command.account
-        if ($app.SteamAppId -and (-not $account -or @($catalog.accounts) -cnotcontains $account)) { throw 'Выбери сохранённый Steam-аккаунт этого ПК.' }
+        if ($app.SteamAppId -and (-not $account -or @($catalog.accounts | ForEach-Object { $_.id }) -cnotcontains $account)) { throw 'Выбери сохранённый Steam-аккаунт этого ПК.' }
         if (@(Get-RemoteGameNotices $app).Count -gt 0 -and $Command.noticesReviewed -ne $true) { throw 'Подтверди напоминание о штурвале перед запуском.' }
         $copy = $app | Select-Object *
         $copy.Account = $(if ($app.SteamAppId) { $account } else { $null })
@@ -4070,7 +4149,7 @@ function Update-RemoteGameLaunch($Command) {
 
 function Get-RemoteLaunchStatus {
     $status = $script:RemoteLaunchStatus
-    if (-not $status -or $status.state -in 'error', 'finished') { return $status }
+    if (-not $status -or $status.state -in 'error', 'finished', 'cancelled') { return $status }
     if (-not $script:Session -or $script:Session.RemoteLaunchId -ne $status.id) {
         $status.state = $(if ($status.state -eq 'running') { 'finished' } else { 'error' })
         $status.message = $(if ($status.state -eq 'finished') { 'Игра закрыта' } else { 'Запуск остановлен. Проверь экран кокпита.' })
@@ -4146,6 +4225,7 @@ function Update-AgentReport {
     if ($status) { Update-SteamMaintenanceWindow $status.steamMaintenance }
     Update-RemoteSessionEnd $status.endSession
     Update-RemoteSessionStart $status.startSession
+    Update-RemoteLaunchCancel $status.cancelLaunch
     Update-RemoteGameLaunch $status.launchGame
     Update-RemoteRadmin $status.openRadmin
     Update-RemoteLauncherMinimize $status.minimizeLauncher
@@ -4182,6 +4262,9 @@ function Update-AgentReport {
         startSessionAck = $script:StartSessionAck
         startSessionError = $script:StartSessionError
         launchCatalog = Get-RemoteLaunchCatalog
+        supportsLaunchCancel = $true
+        cancelLaunchAck = $script:CancelLaunchAck
+        cancelLaunchError = $script:CancelLaunchError
         launchGameAck = $script:LaunchGameAck
         launchGameError = $script:LaunchGameError
         supportsRemoteRadmin = $true
