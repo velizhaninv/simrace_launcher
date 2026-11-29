@@ -328,6 +328,31 @@ function Invoke-Api($Context, [string]$Path) {
             Write-Log "Команда $action с $ip`: $($names -join ', ')"
             return Send-Json $Context @{ ok = $true; results = (Invoke-CockpitCommand $names "{`"action`":`"$action`"}" $lines) }
         }
+        '/api/open-radmin' {
+            if ($request.HttpMethod -ne 'POST') { return Send-Json $Context @{ ok = $false; error = 'Нужен POST-запрос.' } 405 }
+            $body = Read-Body $request
+            $name = [string]$body.name
+            if ($script:Names -notcontains $name) { return Send-Json $Context @{ ok = $false; error = 'Неизвестный кокпит.' } 400 }
+            $results = Invoke-CockpitCommand @($name) '{"action":"open-radmin"}'
+            return Send-Json $Context $results[$name]
+        }
+        '/api/launch-options' {
+            if ($request.HttpMethod -ne 'POST') { return Send-Json $Context @{ ok = $false; error = 'Нужен POST-запрос.' } 405 }
+            $body = Read-Body $request
+            $name = [string]$body.name
+            if ($script:Names -notcontains $name) { return Send-Json $Context @{ ok = $false; error = 'Неизвестный кокпит.' } 400 }
+            $results = Invoke-CockpitCommand @($name) '{"action":"launch-options"}'
+            return Send-Json $Context $results[$name]
+        }
+        '/api/launch-game' {
+            if ($request.HttpMethod -ne 'POST') { return Send-Json $Context @{ ok = $false; error = 'Нужен POST-запрос.' } 405 }
+            $body = Read-Body $request
+            $name = [string]$body.name
+            if ($script:Names -notcontains $name) { return Send-Json $Context @{ ok = $false; error = 'Неизвестный кокпит.' } 400 }
+            $command = @{ action = 'launch-game'; gameId = [string]$body.gameId; account = [string]$body.account; requestId = [string]$body.requestId; noticesReviewed = ($body.noticesReviewed -eq $true) }
+            $results = Invoke-CockpitCommand @($name) ($command | ConvertTo-Json -Compress)
+            return Send-Json $Context $results[$name]
+        }
         '/api/volume' {
             $body = Read-Body $request
             $name = [string]$body.name

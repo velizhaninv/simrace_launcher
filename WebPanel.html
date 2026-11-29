@@ -54,6 +54,14 @@
   .slider b { color:#fff; }
   input[type=range] { width:100%; accent-color:var(--accent); }
   .row2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:16px; }
+  #launchGame { display:none; position:fixed; inset:0; z-index:10; background:#000a; align-items:center; justify-content:center; padding:16px; }
+  #launchGame .card { width:min(500px,96vw); max-height:92vh; overflow:auto; }
+  #launchGame label { display:block; margin:18px 0 7px; color:#c9ccd0; }
+  #launchGame select { width:100%; border:1px solid var(--line); border-radius:9px; padding:12px; background:var(--soft); color:#fff; font:inherit; }
+  #launchNotice { white-space:pre-line; color:var(--amber); margin:16px 0 8px; }
+  #launchGame .notice-check { display:flex; align-items:center; gap:9px; font-size:14px; }
+  .launch-button { border:1px solid #394149; border-radius:7px; background:var(--soft); padding:5px 9px; font-size:13px; margin-right:5px; }
+  .launch-button:disabled { opacity:.35; cursor:default; }
 </style>
 </head>
 <body>
@@ -82,7 +90,7 @@
   </div>
   <div class="table">
     <table>
-      <thead><tr><th style="width:36px"></th><th>КОКПИТ</th><th>СОСТОЯНИЕ</th><th>ВЕРСИЯ</th><th>ЗАЩИТА</th><th>OVERLAY</th><th>ФАЙЛ ПОДКАЧКИ</th><th>СЕАНС</th><th>СЕЙЧАС</th><th>ЗВУК</th></tr></thead>
+      <thead><tr><th style="width:36px"></th><th>КОКПИТ</th><th>СОСТОЯНИЕ</th><th>ВЕРСИЯ</th><th>ЗАЩИТА</th><th>OVERLAY</th><th>ФАЙЛ ПОДКАЧКИ</th><th>СЕАНС</th><th>СЕЙЧАС</th><th>УПРАВЛЕНИЕ</th></tr></thead>
       <tbody id="rows"></tbody>
     </table>
   </div>
@@ -108,6 +116,20 @@
     <p style="margin:14px 0 0">Если игра или Mumble сейчас молчат, громкость применится, когда они зазвучат.</p>
     <div class="row2"><button class="btn primary" id="volApply">Применить</button><button class="btn" id="volCancel">Отмена</button></div>
   </div>
+</div>
+
+<div id="launchGame" role="dialog" aria-modal="true" aria-labelledby="launchTitle">
+  <form class="card" id="launchForm">
+    <h1 id="launchTitle">Запуск игры</h1>
+    <p>Если сеанс не начат, он начнётся вместе с игрой.</p>
+    <label for="launchSelectGame">Игра на этом ПК</label>
+    <select id="launchSelectGame" required></select>
+    <div id="launchAccountRow"><label for="launchSelectAccount">Аккаунт Steam</label><select id="launchSelectAccount"></select></div>
+    <div id="launchNotice"></div>
+    <label class="notice-check" id="launchNoticeRow"><input type="checkbox" id="launchReviewed">Подтверждаю, оборудование подготовлено</label>
+    <div class="err" id="launchError" role="status"></div>
+    <div class="row2"><button class="btn primary" id="launchSubmit" type="submit">Запустить</button><button class="btn" id="launchCancel" type="button">Отмена</button></div>
+  </form>
 </div>
 
 <script>
@@ -213,6 +235,12 @@ function render() {
     if (d.endingSession) { now = 'завершается сеанс'; nowColor = 'var(--amber)'; }
     else if (d.startingSession) { now = 'начинается сеанс'; nowColor = 'var(--amber)'; }
     else if (d.startSessionError) { now = d.startSessionError; nowColor = '#ff6a55'; }
+    if (d.radminOpenedAt && !game) { now = 'Radmin VPN открыт в ' + d.radminOpenedAt; nowColor = 'var(--green)'; }
+    if (d.radminError) { now = 'Radmin VPN: ' + d.radminError; nowColor = '#ff6a55'; }
+    if (d.openingRadmin) { now = 'открывается Radmin VPN'; nowColor = 'var(--amber)'; }
+    if (d.launchingGame) { now = 'команда запуска отправлена'; nowColor = 'var(--amber)'; }
+    else if (d.launchGameError) { now = d.launchGameError; nowColor = '#ff6a55'; }
+    else if (d.remoteLaunch && d.remoteLaunch.state !== 'finished' && (!game || d.remoteLaunch.state === 'running')) { now = `${d.remoteLaunch.message}${d.remoteLaunch.game ? ' · ' + d.remoteLaunch.game : ''}`; nowColor = d.remoteLaunch.state === 'error' ? '#ff6a55' : d.remoteLaunch.state === 'running' ? '#fff' : 'var(--amber)'; }
     if (d.message && d.updateOk === false) { now = d.message; nowColor = '#ff6a55'; }
     rows.push(`<tr>
       <td><input type="checkbox" data-name="${name}" ${checked}></td>
@@ -224,7 +252,7 @@ function render() {
       <td style="color:${pageColor}">${page}</td>
       <td style="color:${sessionColor}">${session}</td>
       <td style="color:${nowColor}" title="${esc(now)}">${esc(now)}</td>
-      <td><button class="vol" data-volume="${name}" ${s ? '' : 'disabled'} title="Громкость на ${name}"><svg viewBox="0 0 22 22" width="22" height="22"><path d="${ICONS.speaker}" fill="none" stroke="#c9ccd0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></td>
+      <td><button class="launch-button" data-radmin="${name}" ${d.supportsRemoteRadmin && !d.openingRadmin ? '' : 'disabled'} title="Запустить или открыть Radmin VPN на кокпите">Radmin</button><button class="launch-button" data-launch="${name}" ${d.supportsRemoteLaunch && !game && !d.launchingGame && d.state === 'idle' ? '' : 'disabled'} title="Выбрать игру и аккаунт Steam">▶ Игра</button><button class="vol" data-volume="${name}" ${s ? '' : 'disabled'} title="Громкость на ${name}"><svg viewBox="0 0 22 22" width="22" height="22"><path d="${ICONS.speaker}" fill="none" stroke="#c9ccd0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></td>
     </tr>`);
   }
   $('rows').innerHTML = rows.join('');
@@ -336,6 +364,91 @@ $('rows').addEventListener('click', e => {
   const button = e.target.closest('[data-volume]');
   if (button && !button.disabled) openVolume(button.dataset.volume);
 });
+$('rows').addEventListener('click', async e => {
+  const button = e.target.closest('[data-radmin]');
+  if (!button || button.disabled) return;
+  button.disabled = true;
+  try {
+    const data = await api('/api/open-radmin', { name: button.dataset.radmin });
+    if (!data.ok) throw new Error(data.error || 'Кокпит не ответил');
+    setStatus('Команда открытия Radmin VPN отправлена на ' + button.dataset.radmin + '.', 10000);
+  } catch (err) { setStatus(err.message, 15000); }
+  refresh();
+});
+let launchName = '', launchOptions = null, launchSending = false, launchRequestId = '';
+function closeGameLaunch() {
+  if (launchSending) return;
+  $('launchGame').style.display = 'none';
+  launchName = ''; launchOptions = null;
+}
+function updateLaunchChoices() {
+  const game = (launchOptions?.games || []).find(g => g.id === $('launchSelectGame').value);
+  const steam = !!game?.steam;
+  $('launchAccountRow').style.display = steam ? 'block' : 'none';
+  $('launchSelectAccount').required = steam;
+  const notices = game?.notices || [];
+  $('launchNotice').textContent = notices.join('\n');
+  $('launchNoticeRow').style.display = notices.length ? 'flex' : 'none';
+  $('launchReviewed').checked = false;
+  $('launchReviewed').required = !!notices.length;
+  $('launchSubmit').disabled = !game || (steam && !(launchOptions?.accounts || []).length);
+  $('launchError').textContent = steam && !(launchOptions?.accounts || []).length ? 'На ПК нет сохранённых аккаунтов Steam. Сначала войди в Steam на кокпите.' : '';
+}
+async function openGameLaunch(name) {
+  if (launchSending) return;
+  launchName = name; launchOptions = null;
+  launchRequestId = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 14);
+  $('launchTitle').textContent = 'Запуск · ' + name;
+  $('launchSelectGame').innerHTML = '';
+  $('launchSelectAccount').innerHTML = '';
+  $('launchError').textContent = 'Получаю игры и аккаунты...';
+  $('launchNotice').textContent = '';
+  $('launchNoticeRow').style.display = 'none';
+  $('launchSubmit').disabled = true;
+  $('launchGame').style.display = 'flex';
+  try {
+    const data = await api('/api/launch-options', { name });
+    if (launchName !== name || $('launchGame').style.display !== 'flex') return;
+    if (!data.ok) throw new Error(data.error || 'Нет ответа кокпита');
+    launchOptions = data;
+    $('launchSelectGame').innerHTML = '<option value="">Выбери игру</option>' + (data.games || []).map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('');
+    $('launchSelectAccount').innerHTML = '<option value="">Выбери аккаунт Steam</option>' + (data.accounts || []).map(a => `<option value="${esc(a)}">${esc(a)}</option>`).join('');
+    updateLaunchChoices();
+    if (!(data.games || []).length) $('launchError').textContent = 'На этом ПК нет доступных игр.';
+    $('launchSelectGame').focus();
+  } catch (e) { $('launchError').textContent = e.message; }
+}
+$('launchSelectGame').onchange = updateLaunchChoices;
+$('launchCancel').onclick = closeGameLaunch;
+$('launchGame').addEventListener('keydown', e => { if (e.key === 'Escape') closeGameLaunch(); });
+$('launchForm').onsubmit = async e => {
+  e.preventDefault();
+  if (launchSending || !launchOptions || !$('launchForm').reportValidity()) return;
+  const gameId = $('launchSelectGame').value;
+  if (!(launchOptions.games || []).some(g => g.id === gameId)) return;
+  launchSending = true;
+  $('launchSubmit').disabled = true; $('launchCancel').disabled = true;
+  $('launchError').textContent = 'Отправляю команду...';
+  try {
+    const data = await api('/api/launch-game', { name: launchName, gameId, account: $('launchSelectAccount').value, requestId: launchRequestId, noticesReviewed: $('launchReviewed').checked });
+    if (!data.ok || data.error) throw new Error(data.error || 'Команда отклонена');
+    setStatus('Команда запуска отправлена на ' + launchName + '. Результат появится в столбце «Сейчас».', 15000);
+    launchSending = false;
+    closeGameLaunch();
+    refresh();
+  } catch (err) {
+    $('launchError').textContent = err.message;
+    // При ошибке связи повтор использует тот же requestId, исключая двойной запуск.
+  } finally {
+    launchSending = false; $('launchCancel').disabled = false;
+    if (launchOptions) $('launchSubmit').disabled = false;
+  }
+};
+$('rows').addEventListener('click', e => {
+  const button = e.target.closest('[data-launch]');
+  if (button && !button.disabled) openGameLaunch(button.dataset.launch);
+});
+
 document.querySelectorAll('[data-select]').forEach(b => b.onclick = () => {
   selected.clear();
   for (const n of NAMES) {
@@ -350,7 +463,7 @@ document.querySelectorAll('[data-action]').forEach(b => b.onclick = () => !busy 
 $('wake').onclick = () => wake();
 $('logout').onclick = async () => { try { await api('/api/logout', {}); } catch (e) { } showLogin(); };
 
-function showLogin() { $('app').style.display = 'none'; $('login').style.display = 'flex'; $('password').focus(); }
+function showLogin() { $('launchGame').style.display = 'none'; launchName = ''; launchOptions = null; $('app').style.display = 'none'; $('login').style.display = 'flex'; $('password').focus(); }
 function showApp() { $('login').style.display = 'none'; $('app').style.display = 'block'; refresh(); }
 
 $('loginForm').onsubmit = async e => {
@@ -364,7 +477,7 @@ $('loginForm').onsubmit = async e => {
 };
 
 // Обновление списка каждые 5 секунд, пока не открыто окно громкости
-setInterval(() => { if ($('app').style.display === 'block' && $('volume').style.display !== 'flex') refresh(); }, 5000);
+setInterval(() => { if ($('app').style.display === 'block' && $('volume').style.display !== 'flex' && $('launchGame').style.display !== 'flex') refresh(); }, 5000);
 fetch('/api/state').then(r => r.status === 401 ? showLogin() : showApp()).catch(showLogin);
 </script>
 </body>

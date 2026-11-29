@@ -34,6 +34,13 @@ $script:VolumeCmd = $null           # громкость с управляюще
 $script:EndSessionCmd = $null       # команда для текущего сеанса, пока лаунчер не подтвердит закрытие
 $script:StartSessionCmd = $null
 $script:StartSessionError = ''
+$script:LaunchGameCmd = $null
+$script:LaunchGameError = ''
+$script:LaunchGameRequestId = ''
+$script:LaunchGameRequestKey = ''
+$script:RadminCmd = $null
+$script:RadminError = ''
+$script:RadminOpenedAt = ''
 $script:MinimizeCmd = $null
 $script:MinimizeError = ''
 $script:SteamJob = $null
@@ -346,6 +353,14 @@ function Update-AgentState {
         $script:StartSessionError = 'Лаунчер не подтвердил начало сеанса.'
         Write-Log $script:StartSessionError
     }
+    if ($script:LaunchGameCmd -and [datetime]::UtcNow.Ticks -ge [long]$script:LaunchGameCmd.expires) {
+        $script:LaunchGameCmd = $null
+        $script:LaunchGameError = 'Лаунчер не подтвердил запуск игры.'
+    }
+    if ($script:RadminCmd -and [datetime]::UtcNow.Ticks -ge [long]$script:RadminCmd.expires) {
+        $script:RadminCmd = $null
+        $script:RadminError = 'Лаунчер не подтвердил открытие Radmin VPN.'
+    }
     Update-WaitingUpdate
     if ($script:SteamJob) { Update-SteamMaintenance }
     if ($script:State -ne 'updating' -or -not $script:UpdateProcess -or -not $script:UpdateProcess.HasExited) { return }
@@ -411,6 +426,7 @@ function Request-LauncherRestart {
 # Чем занят кокпит. Пустая строка: свободен.
 # Ограничитель один: сеанс в лаунчере. Сеанс завершён — можно обновлять.
 function Get-BusyReason {
+    if ($script:LaunchGameCmd) { return 'запускается игра' }
     if ($script:StartSessionCmd) { return 'начинается сеанс' }
     if ($script:EndSessionCmd) { return 'завершается сеанс' }
     if ($script:LauncherBusy -and ((Get-Date) - $script:LauncherSeen).TotalSeconds -lt 15) { return 'идёт сеанс' }
@@ -538,7 +554,7 @@ function Update-Network {
             $remote = $client.Client.RemoteEndPoint.Address
             try { $response = Invoke-NetRequest ($line | ConvertFrom-Json) $remote }
             catch { $response = @{ ok = $false; error = $_.Exception.Message } }
-            $writer.WriteLine(($response | ConvertTo-Json -Compress -Depth 4))
+            $writer.WriteLine(($response | ConvertTo-Json -Compress -Depth 8))
         }
         catch { Write-Log "Ошибка сетевой команды: $_" }
         finally { $client.Close() }
@@ -886,6 +902,8 @@ function Test-AdminSource([System.Net.IPAddress]$Remote) {
 }
 
 function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
+    if ($script:RadminCmd -and $Request.action -in 'update', 'lock', 'unlock', 'reboot', 'shutdown', 'steam-games', 'start-session', 'end-session', 'minimize-launcher', 'launch-game') { return @{ ok = $false; error = 'Дождись открытия Radmin VPN.' } }
+    if ($script:LaunchGameCmd -and $Request.action -in 'update', 'lock', 'unlock', 'reboot', 'shutdown', 'steam-games', 'start-session', 'end-session', 'minimize-launcher') { return @{ ok = $false; error = 'Дождись подтверждения запуска игры.' } }
     if ($script:StartSessionCmd -and $Request.action -in 'update', 'lock', 'unlock', 'reboot', 'shutdown', 'steam-games') {
         return @{ ok = $false; error = 'Дождись подтверждения начала сеанса.' }
     }
@@ -903,6 +921,14 @@ function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
                 endingSession = [bool]$script:EndSessionCmd
                 startingSession = [bool]$script:StartSessionCmd
                 startSessionError = $script:StartSessionError
+                supportsRemoteRadmin = [bool]$script:LauncherReport.supportsRemoteRadmin
+                openingRadmin = [bool]$script:RadminCmd
+                radminError = $script:RadminError
+                radminOpenedAt = $script:RadminOpenedAt
+                supportsRemoteLaunch = [bool]$script:LauncherReport.launchCatalog
+                launchingGame = [bool]$script:LaunchGameCmd
+                launchGameError = $script:LaunchGameError
+                remoteLaunch = $script:LauncherReport.remoteLaunch
                 launcherMinimizing = [bool]$script:MinimizeCmd
                 launcherMinimized = [bool]($script:LauncherReport.launcherMinimized -and ((Get-Date) - $script:LauncherSeen).TotalSeconds -lt 15)
                 minimizeError = $script:MinimizeError
@@ -914,6 +940,43 @@ function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
             # Записи за последние дни, не больше 31
             $days = [math]::Max(1, [math]::Min(31, [int]$(if ($Request.days) { $Request.days } else { 31 })))
             return @{ ok = $true; computer = $env:COMPUTERNAME; records = @(Get-StatLines $days) }
+        }
+        'open-radmin' {
+            if (-not (Test-AdminSource $Remote)) { return @{ ok = $false; error = 'Команда разрешена только управляющему ПК.' } }
+            if (-not $script:LauncherReport.supportsRemoteRadmin -or ((Get-Date) - $script:LauncherSeen).TotalSeconds -ge 15) { return @{ ok = $false; error = 'Обнови лаунчер на кокпите и дождись подключения.' } }
+            if ($script:SteamJob -or $script:EndSessionCmd -or $script:StartSessionCmd -or $script:MinimizeCmd -or $script:LaunchGameCmd -or $script:State -ne 'idle' -or (Get-Pending)) { return @{ ok = $false; error = 'Кокпит выполняет другую команду.' } }
+            if ($script:RadminCmd) { return @{ ok = $true; openingRadmin = $true } }
+            $script:RadminError = ''
+            $script:RadminOpenedAt = ''
+            $script:RadminCmd = @{ id = [guid]::NewGuid().ToString('N'); expires = [string]([datetime]::UtcNow.AddSeconds(30).Ticks) }
+            return @{ ok = $true; openingRadmin = $true }
+        }
+        'launch-options' {
+            if (-not (Test-AdminSource $Remote)) { return @{ ok = $false; error = 'Команда разрешена только управляющему ПК.' } }
+            if (-not $script:LauncherReport.launchCatalog -or ((Get-Date) - $script:LauncherSeen).TotalSeconds -ge 15) { return @{ ok = $false; error = 'Обнови лаунчер на кокпите и дождись подключения.' } }
+            return @{ ok = $true; games = @($script:LauncherReport.launchCatalog.games); accounts = @($script:LauncherReport.launchCatalog.accounts) }
+        }
+        'launch-game' {
+            if (-not (Test-AdminSource $Remote)) { return @{ ok = $false; error = 'Команда разрешена только управляющему ПК.' } }
+            if (-not $script:LauncherReport.launchCatalog -or ((Get-Date) - $script:LauncherSeen).TotalSeconds -ge 15) { return @{ ok = $false; error = 'Обнови лаунчер на кокпите и дождись подключения.' } }
+            $key = [string]$Request.gameId + '|' + [string]$Request.account
+            $requestId = [string]$Request.requestId
+            if ($requestId -notmatch '^[a-zA-Z0-9-]{8,80}$') { return @{ ok = $false; error = 'Некорректный номер запроса.' } }
+            if ($script:LaunchGameRequestId -eq $requestId) {
+                if ($script:LaunchGameRequestKey -cne $key) { return @{ ok = $false; error = 'Номер запроса уже использован.' } }
+                return @{ ok = $true; duplicate = $true; launchingGame = [bool]$script:LaunchGameCmd; error = $script:LaunchGameError }
+            }
+            if ($script:LaunchGameCmd -or $script:RadminCmd -or $script:SteamJob -or $script:EndSessionCmd -or $script:StartSessionCmd -or $script:MinimizeCmd -or $script:State -ne 'idle' -or (Get-Pending)) { return @{ ok = $false; error = 'Кокпит выполняет другую команду.' } }
+            if ($script:LauncherReport.game -or $script:LauncherReport.paused) { return @{ ok = $false; error = 'На кокпите запущена игра или включена пауза.' } }
+            $game = @($script:LauncherReport.launchCatalog.games | Where-Object { $_.id -ceq [string]$Request.gameId }) | Select-Object -First 1
+            if (-not $game) { return @{ ok = $false; error = 'Игра не найдена на этом ПК.' } }
+            if ($game.steam -and (-not $Request.account -or @($script:LauncherReport.launchCatalog.accounts) -cnotcontains [string]$Request.account)) { return @{ ok = $false; error = 'Выбери Steam-аккаунт этого ПК.' } }
+            if (@($game.notices).Count -gt 0 -and $Request.noticesReviewed -ne $true) { return @{ ok = $false; error = 'Подтверди напоминания перед запуском.' } }
+            $script:LaunchGameRequestId = $requestId
+            $script:LaunchGameRequestKey = $key
+            $script:LaunchGameError = ''
+            $script:LaunchGameCmd = @{ id = [guid]::NewGuid().ToString('N'); gameId = [string]$game.id; account = $(if ($game.steam) { [string]$Request.account } else { '' }); noticesReviewed = [bool]$Request.noticesReviewed; target = [string]$script:LauncherReport.endSessionTarget; expires = [string]([datetime]::UtcNow.AddSeconds(30).Ticks) }
+            return @{ ok = $true; launchingGame = $true }
         }
         'start-session' {
             if (-not (Test-AdminSource $Remote)) {
@@ -1103,6 +1166,8 @@ function Test-Token($Request) {
 }
 
 function Invoke-Request($Request) {
+    if ($script:RadminCmd -and $Request.action -in 'update', 'uwf', 'decide', 'reboot', 'shutdown') { throw 'Дождись открытия Radmin VPN.' }
+    if ($script:LaunchGameCmd -and $Request.action -in 'update', 'uwf', 'decide', 'reboot', 'shutdown') { throw 'Дождись подтверждения запуска игры.' }
     if ($script:StartSessionCmd -and $Request.action -in 'update', 'uwf', 'decide', 'reboot', 'shutdown') {
         throw 'Дождись подтверждения начала сеанса.'
     }
@@ -1128,6 +1193,15 @@ function Invoke-Request($Request) {
                 Write-Log $(if ($script:StartSessionError) { $script:StartSessionError } else { 'Лаунчер подтвердил начало сеанса' })
             }
             elseif ($Request.session -and -not $Request.startSessionError) { $script:StartSessionError = '' }
+            if ($script:RadminCmd -and [string]$Request.radminAck -eq $script:RadminCmd.id) {
+                $script:RadminCmd = $null
+                $script:RadminError = [string]$Request.radminError
+                $script:RadminOpenedAt = $(if ($script:RadminError) { '' } else { (Get-Date).ToString('HH:mm:ss') })
+            }
+            if ($script:LaunchGameCmd -and [string]$Request.launchGameAck -eq $script:LaunchGameCmd.id) {
+                $script:LaunchGameCmd = $null
+                $script:LaunchGameError = [string]$Request.launchGameError
+            }
             if ($script:MinimizeCmd -and [string]$Request.minimizeAck -eq $script:MinimizeCmd.id) {
                 $script:MinimizeCmd = $null
                 $script:MinimizeError = [string]$Request.minimizeError
@@ -1137,6 +1211,8 @@ function Invoke-Request($Request) {
             $filter = Get-UwfFilter
             return @{ ok = $true; state = $script:State; message = $script:Message; updateOk = $script:UpdateOk; uwfNow = [bool]($filter -and $filter.CurrentEnabled); version = Get-InstalledVersion; volume = $script:VolumeCmd; endSession = $script:EndSessionCmd; minimizeLauncher = $script:MinimizeCmd
                 startSession = $script:StartSessionCmd
+                launchGame = $script:LaunchGameCmd
+                openRadmin = $script:RadminCmd
                 steamMaintenance = $(if ($script:SteamJob) { @{ id = $script:SteamJob.id; phase = $script:SteamJob.phase } } else { $null }) }
         }
         'overlay' { return $script:OverlayData }
@@ -1352,7 +1428,7 @@ while ($true) {
             catch { $response = @{ ok = $false; error = $_.Exception.Message } }
         }
         if ($response) {
-            $writer.WriteLine(($response | ConvertTo-Json -Compress))
+            $writer.WriteLine(($response | ConvertTo-Json -Depth 8 -Compress))
             $server.WaitForPipeDrain()
         }
     }

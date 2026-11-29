@@ -1370,7 +1370,7 @@ function Set-UwfDisplay([string]$state) {
 }
 
 # Программа рядом с играми: первое нажатие показывает её окно, второе сворачивает.
-function Start-Utility($Utility) {
+function Start-Utility($Utility, [switch]$ReportErrors) {
     Stop-BootGuard      # человек сам открывает программу: не сворачиваем её
     try {
         $running = @()
@@ -1406,6 +1406,7 @@ function Start-Utility($Utility) {
     }
     catch {
         Write-Log "Ошибка запуска $($Utility.Name): $_"
+        if ($ReportErrors) { throw }
         Show-Overlay "$($Utility.Name) не запустился" 'Позови администратора клуба.' 'Закрыть'
     }
 }
@@ -1663,8 +1664,16 @@ function Update-Session {
                     $TxtOverlayText.Text = "Нужен аккаунт $($session.Account). После входа $($session.App.Name) запустится сама."
                 }
                 if (Test-SteamLoggedIn) {
-                    Write-Log "Вход выполнен в другой аккаунт: $(Get-SteamActiveAccount)"
-                    Invoke-AppLaunch
+                    if ($session.RemoteLaunchId) {
+                        $script:LaunchGameError = 'В Steam выбран другой аккаунт. Игра не запущена.'
+                        $script:RemoteLaunchStatus.state = 'error'
+                        $script:RemoteLaunchStatus.message = $script:LaunchGameError
+                        Stop-SessionWithError 'Выбран другой Steam-аккаунт' 'Повтори запуск из панели с нужным аккаунтом.'
+                    }
+                    else {
+                        Write-Log "Вход выполнен в другой аккаунт: $(Get-SteamActiveAccount)"
+                        Invoke-AppLaunch
+                    }
                 }
                 elseif (Test-SteamPickerClosed $session) {
                     Write-Log 'Окно выбора аккаунта закрыто без входа'
@@ -3962,6 +3971,116 @@ function Update-RemoteSessionEnd($Command) {
     }
 }
 
+# Каталог удалённого запуска содержит только игры этого лаунчера и логины сохранённых входов.
+function Get-RemoteGameApp([string]$Id) {
+    return @($script:Tiles | ForEach-Object { $_.Tag } | Where-Object { $_.Id -ceq $Id -and $_.Kind -ne 'missing' }) | Select-Object -First 1
+}
+
+function Get-RemoteGameNotices($App) {
+    $notices = @()
+    if ($App.Id -eq 'acc' -or $App.Id -match '^f1(?:-|$)') { $notices += 'Убедитесь, что установлен штурвал' }
+    $category = @($script:Config.categories | Where-Object { $_ -and $_.id -eq $App.Category }) | Select-Object -First 1
+    if ($category.notice) { $notices += [string]$category.notice }
+    return $notices
+}
+
+function Get-RemoteLaunchCatalog {
+    if ($script:RemoteCatalog -and (Get-Date) -lt $script:RemoteCatalogUntil) { return $script:RemoteCatalog }
+    $accounts = @()
+    if ($script:SteamRoot -and $script:SteamExe) {
+        $vdf = Join-Path $script:SteamRoot 'config\loginusers.vdf'
+        if (Test-Path -LiteralPath $vdf) {
+            try {
+                $text = Get-Content -LiteralPath $vdf -Raw -Encoding UTF8
+                foreach ($block in [regex]::Matches($text, '"\d{17}"\s*\{([^}]*)\}')) {
+                    $name = [regex]::Match($block.Groups[1].Value, '(?i)"AccountName"\s+"([^"\r\n]+)"')
+                    if ($name.Success -and $accounts -cnotcontains $name.Groups[1].Value) { $accounts += $name.Groups[1].Value }
+                }
+            }
+            catch { Write-Log 'Не удалось прочитать список сохранённых аккаунтов Steam' }
+        }
+    }
+    $games = @($script:Tiles | ForEach-Object { $_.Tag } | Where-Object { $_.Kind -ne 'missing' } | ForEach-Object {
+        @{ id = [string]$_.Id; name = [string]$_.Name; steam = [bool]$_.SteamAppId; notices = @(Get-RemoteGameNotices $_) }
+    })
+    $script:RemoteCatalog = @{ games = $games; accounts = @($accounts) }
+    $script:RemoteCatalogUntil = (Get-Date).AddSeconds(20)
+    return $script:RemoteCatalog
+}
+
+function Update-RemoteRadmin($Command) {
+    $id = [string]$Command.id
+    if (-not $id -or $id -eq $script:RadminAck) { return }
+    $expires = 0L
+    if (-not [long]::TryParse([string]$Command.expires, [ref]$expires) -or [datetime]::UtcNow.Ticks -ge $expires) { return }
+    $script:RadminAck = $id
+    $script:RadminError = ''
+    try {
+        if ($script:SteamMaintenance -or $script:RemoteSessionEnd) { throw 'Кокпит выполняет обслуживание или завершает сеанс.' }
+        if (-not $script:RadminUtility) { throw 'Radmin VPN не настроен на этом ПК.' }
+        # Удалённая команда всегда открывает окно, не переключает его в скрытое состояние.
+        $script:ForegroundBeforeClick = [IntPtr]::Zero
+        Start-Utility $script:RadminUtility -ReportErrors
+        $script:BringTitle = 'Radmin VPN'
+        $script:BringUntil = (Get-Date).AddSeconds(15)
+        Write-Log 'Radmin VPN открыт удалённой командой'
+    }
+    catch { $script:RadminError = $_.Exception.Message; Write-Log "Radmin VPN: $($script:RadminError)" }
+}
+
+function Update-RemoteGameLaunch($Command) {
+    $id = [string]$Command.id
+    if (-not $id -or $id -eq $script:LaunchGameAck) { return }
+    $expires = 0L
+    if (-not [long]::TryParse([string]$Command.expires, [ref]$expires) -or [datetime]::UtcNow.Ticks -ge $expires) { return }
+    # Отмечаем команду до запуска, повторная доставка не запустит второй экземпляр.
+    $script:LaunchGameAck = $id
+    $script:LaunchGameError = ''
+    $script:RemoteLaunchStatus = @{ id = $id; state = 'launching'; message = 'Запуск игры'; game = '' }
+    try {
+        if ($script:Session -or $script:TimerState -eq 'paused' -or $script:RemoteSessionEnd -or $script:SteamMaintenance) { throw 'Кокпит занят игрой, паузой или обслуживанием.' }
+        if ($AdminPanel.Visibility -eq 'Visible' -or $NoticePanel.Visibility -eq 'Visible') { throw 'На кокпите открыт диалог. Закройте его и повторите запуск.' }
+        if ([string]$Command.target -cne [string](Get-EndSessionTarget)) { throw 'Состояние сеанса изменилось. Повтори команду.' }
+        $app = Get-RemoteGameApp ([string]$Command.gameId)
+        if (-not $app) { throw 'Игра не найдена на этом ПК.' }
+        $script:RemoteCatalogUntil = [datetime]::MinValue
+        $catalog = Get-RemoteLaunchCatalog
+        $account = [string]$Command.account
+        if ($app.SteamAppId -and (-not $account -or @($catalog.accounts) -cnotcontains $account)) { throw 'Выбери сохранённый Steam-аккаунт этого ПК.' }
+        if (@(Get-RemoteGameNotices $app).Count -gt 0 -and $Command.noticesReviewed -ne $true) { throw 'Подтверди напоминание о штурвале перед запуском.' }
+        $copy = $app | Select-Object *
+        $copy.Account = $(if ($app.SteamAppId) { $account } else { $null })
+        if ($script:TimerState -eq 'idle') { Start-ClubSession }
+        if ($script:TimerState -ne 'running') { throw 'Не удалось начать сеанс.' }
+        if ($script:ServiceMode) { Exit-ServiceMode }
+        Show-Launcher
+        $script:RemoteLaunchStatus.game = [string]$app.Name
+        Start-App $copy $false
+        if (-not $script:Session) { throw 'Лаунчер не смог запустить игру. Проверь экран кокпита.' }
+        $script:Session.RemoteLaunchId = $id
+        Write-Log "Удалённый запуск: $($app.Name)"
+    }
+    catch {
+        $script:LaunchGameError = $_.Exception.Message
+        $script:RemoteLaunchStatus.state = 'error'
+        $script:RemoteLaunchStatus.message = $script:LaunchGameError
+        Write-Log "Удалённый запуск не выполнен: $($script:LaunchGameError)"
+    }
+}
+
+function Get-RemoteLaunchStatus {
+    $status = $script:RemoteLaunchStatus
+    if (-not $status -or $status.state -in 'error', 'finished') { return $status }
+    if (-not $script:Session -or $script:Session.RemoteLaunchId -ne $status.id) {
+        $status.state = $(if ($status.state -eq 'running') { 'finished' } else { 'error' })
+        $status.message = $(if ($status.state -eq 'finished') { 'Игра закрыта' } else { 'Запуск остановлен. Проверь экран кокпита.' })
+    }
+    elseif ($script:Session.Seen -or $script:Session.GameUp) { $status.state = 'running'; $status.message = 'Игра запущена' }
+    elseif ($script:Session.Stage -eq 'waiting-login') { $status.state = 'waiting-account'; $status.message = 'Ожидание входа в Steam на кокпите' }
+    else { $status.state = 'launching'; $status.message = 'Запуск игры и переключение Steam' }
+    return $status
+}
+
 function Update-RemoteSessionStart($Command) {
     $id = [string]$Command.id
     if (-not $id -or $id -eq $script:StartSessionAck) { return }
@@ -4027,6 +4146,8 @@ function Update-AgentReport {
     if ($status) { Update-SteamMaintenanceWindow $status.steamMaintenance }
     Update-RemoteSessionEnd $status.endSession
     Update-RemoteSessionStart $status.startSession
+    Update-RemoteGameLaunch $status.launchGame
+    Update-RemoteRadmin $status.openRadmin
     Update-RemoteLauncherMinimize $status.minimizeLauncher
     if ($status -and $status.volume -and [string]$status.volume.id -ne $script:VolumeAck -and $script:AudioReady) {
         $command = $status.volume
@@ -4060,6 +4181,13 @@ function Update-AgentReport {
         supportsSessionStart = [bool]($script:Config.requireSession -ne $false)
         startSessionAck = $script:StartSessionAck
         startSessionError = $script:StartSessionError
+        launchCatalog = Get-RemoteLaunchCatalog
+        launchGameAck = $script:LaunchGameAck
+        launchGameError = $script:LaunchGameError
+        supportsRemoteRadmin = $true
+        radminAck = $script:RadminAck
+        radminError = $script:RadminError
+        remoteLaunch = Get-RemoteLaunchStatus
         launcherMinimized = [bool]($script:ServiceMode -and $Window.WindowState -eq 'Minimized')
         minimizeAck = $script:MinimizeAck
         minimizeError = $script:MinimizeError
@@ -4080,7 +4208,7 @@ function Update-AgentReport {
         }
         catch { }
     }
-    $script:AgentShared.Line = ($report | ConvertTo-Json -Compress)
+    $script:AgentShared.Line = ($report | ConvertTo-Json -Depth 7 -Compress)
 }
 
 # ---------- Уведомление об обновлении ----------
@@ -5746,6 +5874,7 @@ try {
                 $utility = [pscustomobject]@{ Name = $entry.name; Kind = 'exe'; Exe = $null; Args = $null; Watch = @($entry.watch | Where-Object { $_ }) }
             }
             $utility | Add-Member -NotePropertyName Tray -NotePropertyValue ($entry.place -eq 'status') -Force
+            if ($entry.id -eq 'radmin') { $script:RadminUtility = $utility }
             $script:NotGameProcesses += @($utility.Watch | ForEach-Object { ([string]$_).ToLowerInvariant() })
             $script:ShellProcesses += @($utility.Watch | ForEach-Object { ([string]$_).ToLowerInvariant() })
             if ($entry.place -eq 'status') { New-StatusLink $entry $utility }
