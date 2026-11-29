@@ -3547,6 +3547,29 @@ function Set-AdminPage([string]$Page) {
     $script:AdminLastUse = Get-Date
 }
 
+function Set-AdminAuthMode([string]$Mode) {
+    $script:AdminAuthMode = $Mode
+    $pin = $Mode -eq 'pin'
+    $AdminUserLabel.Visibility = $(if ($pin) { 'Collapsed' } else { 'Visible' })
+    $AdminUserBox.Visibility = $AdminUserLabel.Visibility
+    $AdminLoginHint.Text = $(if ($pin) { 'Введи PIN-код для управления лаунчером.' } elseif ($script:AdminAfterAuth) { 'Подтверди действие паролем администратора Windows.' } else { 'Вход с правами администратора Windows.' })
+    $AdminPasswordLabel.Text = $(if ($pin) { 'PIN-код' } else { 'Пароль Windows' })
+    $BtnAdminAuthMode.Content = $(if ($script:AdminAfterAuth) { 'Отмена' } elseif ($pin) { 'Войти с паролем Windows' } else { 'Войти по PIN' })
+    $BtnLayout.Visibility = $(if ($pin) { 'Collapsed' } else { 'Visible' })
+    $LampCaps.Visibility = 'Hidden'
+    $PasswordInput.MaxLength = $(if ($pin) { 4 } else { 0 })
+    $PasswordInput.Clear()
+    $TxtAdminError.Visibility = 'Collapsed'
+}
+
+function Show-WindowsAdminLogin($Continuation) {
+    $script:AdminAfterAuth = $Continuation
+    Set-AdminAuthMode 'windows'
+    Set-AdminPage 'login'
+    if (-not $AdminUserInput.Text) { $AdminUserInput.Text = Get-DefaultAdminName }
+    if ($AdminUserInput.Text) { [void]$PasswordInput.Focus() } else { [void]$AdminUserInput.Focus() }
+}
+
 function Show-AdminPanel {
     if ($script:ServiceMode) { Exit-ServiceMode }
     Show-Launcher
@@ -3556,14 +3579,17 @@ function Show-AdminPanel {
     $TxtAdminError.Visibility = 'Collapsed'
     $script:AdminToken = $null
     Start-UwfStatusCheck
+    $script:AdminAfterAuth = $null
+    Set-AdminAuthMode 'pin'
     Set-AdminPage 'login'
     $AdminPanel.Visibility = 'Visible'
-    if ($AdminUserInput.Text) { [void]$PasswordInput.Focus() } else { [void]$AdminUserInput.Focus() }
+    [void]$PasswordInput.Focus()
 }
 
 function Hide-AdminPanel {
+    $script:AdminAfterAuth = $null
     $PasswordInput.Clear()
-    if ($script:AdminToken) { [void](Invoke-Agent @{ action = 'logout' }) }
+    if ($script:AdminToken) { [void](Invoke-Agent @{ action = 'logout'; token = $script:AdminToken }) }
     $script:AdminToken = $null
     $AdminPanel.Visibility = 'Collapsed'
     # Панель открыта во время запуска: окно Steam или игры снова должно быть поверх лаунчера
@@ -3596,32 +3622,56 @@ function Exit-ServiceMode {
     Restore-LauncherWindow
 }
 
-# Пароль вводится один раз. Если службы нет, пароль проверяет сам лаунчер, а действиям с защитой UWF нужна служба.
+# PIN выдаёт ограниченный ключ службы. Пароль Windows повышает права до закрытия панели.
 function Submit-AdminLogin {
     $user = $AdminUserInput.Text.Trim()
     $allowed = $false
     $token = $null
-    if ($user) {
+    $pin = $script:AdminAuthMode -eq 'pin'
+    $errorText = $(if ($pin) { 'Неверный PIN-код' } else { 'Неверный пароль или это не администратор' })
+    if ($pin) {
+        $response = Invoke-Agent @{ action = 'auth-pin'; pin = $PasswordInput.Password }
+        if ($response) {
+            $allowed = [bool]$response.ok
+            $token = $response.token
+            if ($response.error) { $errorText = [string]$response.error }
+            if ($errorText -eq 'Неизвестная команда.') { $errorText = 'Служба ещё не обновлена. Перезагрузи ПК или войди с паролем Windows.' }
+        }
+        else { $errorText = 'Служба не отвечает. Войди с паролем Windows или перезагрузи ПК.' }
+    }
+    elseif ($user) {
         $response = Invoke-Agent @{ action = 'auth'; user = $user; password = $PasswordInput.Password }
         if ($response) {
             $allowed = [bool]$response.ok
             $token = $response.token
+            if ($response.error) { $errorText = [string]$response.error }
         }
-        else {
-            Write-Log 'Служба лаунчера не отвечает, пароль проверяет лаунчер'
+        elseif (-not $script:AdminAfterAuth) {
             try { $allowed = [SimraceNative]::IsAdminPassword($user, $PasswordInput.Password) }
-            catch { Write-Log "Ошибка проверки пароля: $_" }
+            catch { Write-Log 'Не удалось проверить пароль Windows' }
         }
+        else { $errorText = 'Служба не отвечает. Повтори позже.' }
     }
     $PasswordInput.Clear()
     if (-not $allowed) {
-        Write-Log "Неверный пароль администратора: $user"
+        $TxtAdminError.Text = $errorText
         $TxtAdminError.Visibility = 'Visible'
         [void]$PasswordInput.Focus()
         return
     }
-    Write-Log "Панель администратора открыта: $user"
+    Write-Log $(if ($pin) { 'Панель открыта по PIN' } else { 'Панель открыта с паролем Windows' })
     $script:AdminToken = $token
+    $continuation = $script:AdminAfterAuth
+    $script:AdminAfterAuth = $null
+    if ($continuation) {
+        Set-AdminPage 'menu'
+        switch ($continuation.Kind) {
+            'pending' { Invoke-AdminPending }
+            'open' { Open-AdminWindow $continuation.File $continuation.Title }
+            'taskmgr' { Open-TaskManager }
+        }
+        return
+    }
     $status = Invoke-Agent @{ action = 'status' }
     $TxtAdminNote.Text = $(if ($status) { "Версия лаунчера: $($status.version)" } else { 'Служба лаунчера не запущена: обновление и блокировка недоступны. Обнови лаунчер командой на этом компьютере.' })
     $TxtAdminNote.Foreground = $Window.FindResource('Muted')
@@ -3640,7 +3690,7 @@ function Show-AdminNote([string]$Text) {
     Set-AdminPage 'menu'
 }
 
-# Подтверждение действия с перезагрузкой. Пароль повторно не спрашиваем.
+# Подтверждение действия с перезагрузкой. Отключение UWF требует пароль Windows.
 function Show-AdminConfirm([string]$Action, [string]$Title, [string]$Text, [string]$Button) {
     if (-not $script:AdminToken) {
         Show-AdminNote 'Служба лаунчера не запущена. Обнови лаунчер командой на этом компьютере.'
@@ -3690,6 +3740,7 @@ function Invoke-AdminPending {
         'shutdown' { @{ action = 'shutdown'; token = $script:AdminToken } }
     }
     $response = Invoke-Agent $request 3000
+    if ($response -and $response.requiresWindowsAuth) { Show-WindowsAdminLogin @{ Kind = 'pending' }; return }
     if (-not $response -or -not $response.ok) {
         Show-AdminNote $(if ($response) { [string]$response.error } else { 'Служба лаунчера не ответила.' })
         return
@@ -3701,10 +3752,11 @@ function Invoke-AdminPending {
     else { $script:AgentPollUntil = (Get-Date).AddMinutes(3) }
 }
 
-# Настройки и окно UWF открывает служба, без повторного пароля. Если службы нет, Windows спросит пароль сама.
+# Системные окна требуют пароль Windows. Если службы нет, Windows спросит пароль сама.
 function Open-AdminWindow([string]$FileName, [string]$Title) {
     if ($script:AdminToken) {
         $response = Invoke-Agent @{ action = 'open'; token = $script:AdminToken; file = $FileName }
+        if ($response -and $response.requiresWindowsAuth) { Show-WindowsAdminLogin @{ Kind = 'open'; File = $FileName; Title = $Title }; return }
         if ($response -and $response.ok) {
             $script:BringTitle = $Title
             $script:BringUntil = (Get-Date).AddSeconds(15)
@@ -3719,6 +3771,7 @@ function Open-AdminWindow([string]$FileName, [string]$Title) {
 function Open-TaskManager {
     if ($script:AdminToken) {
         $response = Invoke-Agent @{ action = 'open'; token = $script:AdminToken; file = 'taskmgr' }
+        if ($response -and $response.requiresWindowsAuth) { Show-WindowsAdminLogin @{ Kind = 'taskmgr' }; return }
         if ($response -and $response.ok) {
             $script:BringTitle = 'Диспетчер задач|Task Manager'
             $script:BringUntil = (Get-Date).AddSeconds(15)
@@ -5307,11 +5360,12 @@ function Set-HudLettering($Label, $Picture, [string]$File) {
           </DockPanel>
 
           <StackPanel x:Name="AdminLogin" Margin="0,14,0,0">
-            <TextBlock Text="Учётная запись администратора Windows" FontSize="16" Foreground="{StaticResource Muted}" Margin="0,0,0,8"/>
-            <Border Style="{StaticResource AdminInputBox}" Margin="0,0,0,16">
+            <TextBlock x:Name="AdminLoginHint" Text="Введи PIN-код для управления лаунчером." FontSize="16" Foreground="{StaticResource Muted}" Margin="0,0,0,16" TextWrapping="Wrap"/>
+            <TextBlock x:Name="AdminUserLabel" Text="Учётная запись администратора Windows" FontSize="16" Foreground="{StaticResource Muted}" Margin="0,0,0,8" Visibility="Collapsed"/>
+            <Border x:Name="AdminUserBox" Style="{StaticResource AdminInputBox}" Margin="0,0,0,16" Visibility="Collapsed">
               <TextBox x:Name="AdminUserInput" FontSize="24" Padding="4,4" Background="Transparent" Foreground="White" BorderThickness="0" CaretBrush="White"/>
             </Border>
-            <TextBlock Text="Пароль" FontSize="16" Foreground="{StaticResource Muted}" Margin="0,0,0,8"/>
+            <TextBlock x:Name="AdminPasswordLabel" Text="PIN-код" FontSize="16" Foreground="{StaticResource Muted}" Margin="0,0,0,8"/>
             <DockPanel>
               <Button x:Name="BtnLayout" DockPanel.Dock="Right" Style="{StaticResource StatusButton}" Content="—" Width="72" MinHeight="46" FontSize="18" Margin="10,0,0,0" Focusable="False" ToolTip="Язык ввода, нажми, чтобы сменить">
                 <Button.Template>
@@ -5330,7 +5384,7 @@ function Set-HudLettering($Label, $Picture, [string]$File) {
                 <Ellipse.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="0" Color="#FFB020" Opacity="0.9"/></Ellipse.Effect>
               </Ellipse>
               <Border Style="{StaticResource AdminInputBox}">
-                <PasswordBox x:Name="PasswordInput" FontSize="24" Padding="4,4" Background="Transparent" Foreground="White" BorderThickness="0" CaretBrush="White"/>
+                <PasswordBox x:Name="PasswordInput" MaxLength="4" FontSize="24" Padding="4,4" Background="Transparent" Foreground="White" BorderThickness="0" CaretBrush="White"/>
               </Border>
             </DockPanel>
             <TextBlock x:Name="TxtAdminError" Text="Неверный пароль или это не администратор" FontSize="18" Foreground="{StaticResource Accent}" Margin="0,10,0,0" Visibility="Collapsed"/>
@@ -5338,6 +5392,7 @@ function Set-HudLettering($Label, $Picture, [string]$File) {
               <Button x:Name="BtnAdminLogin" Content="Войти" Style="{StaticResource AdminPrimary}" Margin="0,0,10,0"/>
               <Button x:Name="BtnCancel" Content="Отмена" Style="{StaticResource AdminGhost}"/>
             </StackPanel>
+            <Button x:Name="BtnAdminAuthMode" Content="Войти с паролем Windows" Style="{StaticResource CornerLink}" HorizontalAlignment="Left" Margin="0,8,0,0" Padding="0" FontSize="15"/>
           </StackPanel>
 
           <StackPanel x:Name="AdminMenu" Visibility="Collapsed">
@@ -5552,6 +5607,8 @@ try {
     $script:LockKnown = $false
     $script:LockTried = $false
     $script:AdminToken = $null
+    $script:AdminAuthMode = 'pin'
+    $script:AdminAfterAuth = $null
     $script:AdminPending = ''
     $script:AdminLastUse = [datetime]::MinValue
     $script:UwfOn = $null
@@ -5603,7 +5660,7 @@ try {
                       'HeaderTools', 'TxtComputer', 'TxtClock', 'TilesHost', 'TileScroller', 'BtnScrollLeft', 'BtnScrollRight', 'RowsPanel', 'TxtEmpty', 'TxtSelected', 'TxtHint',
                       'DashHost', 'DashImage', 'LedCanvas', 'QrTelegram', 'QrSite',
                       'Overlay', 'WaitSpinner', 'OverlayLine', 'BtnOverlayCorner', 'TxtOverlayTitle', 'TxtOverlayText', 'BtnOverlay', 'AdminPanel', 'AdminUserInput', 'PasswordInput',
-                      'TxtAdminError', 'BtnExit', 'BtnCancel', 'TxtAdminTitle', 'BtnMinimizeLauncher', 'TxtUwfState', 'AdminLogin', 'AdminMenu', 'AdminConfirm', 'BtnAdminLogin', 'BtnAdminUpdate', 'BtnAdminUwf', 'BtnAdminSettings', 'BtnAdminUwfPanel', 'BtnAdminReboot', 'TxtAdminNote', 'BtnAdminClose', 'TxtConfirmTitle', 'TxtConfirmText', 'BtnConfirmOk', 'BtnConfirmCancel', 'DecisionPanel', 'TxtDecisionText', 'BtnDecideLock', 'BtnDecideKeep',
+                      'TxtAdminError', 'BtnExit', 'BtnCancel', 'TxtAdminTitle', 'BtnMinimizeLauncher', 'TxtUwfState', 'AdminLoginHint', 'AdminUserLabel', 'AdminUserBox', 'AdminPasswordLabel', 'BtnAdminAuthMode', 'AdminLogin', 'AdminMenu', 'AdminConfirm', 'BtnAdminLogin', 'BtnAdminUpdate', 'BtnAdminUwf', 'BtnAdminSettings', 'BtnAdminUwfPanel', 'BtnAdminReboot', 'TxtAdminNote', 'BtnAdminClose', 'TxtConfirmTitle', 'TxtConfirmText', 'BtnConfirmOk', 'BtnConfirmCancel', 'DecisionPanel', 'TxtDecisionText', 'BtnDecideLock', 'BtnDecideKeep',
                       'DashOffImage', 'DashLive', 'SheenHost', 'TxtDashTimer', 'TxtDashStart', 'TxtDashState', 'TxtDashText', 'TxtDashPosition', 'TxtDashLap', 'SessionStrip', 'TxtStripTime', 'TxtStripStart', 'BtnPause', 'BtnEndSession',
                       'SessionStart', 'BtnStartSession', 'StatusStrip', 'BtnStatusLang', 'NetBox', 'IconNet', 'TxtNet', 'StatusLinks', 'LampUwf', 'AxesCard', 'BarWheel', 'BarThrottle', 'BarBrake', 'BarClutch', 'TxtAxesRaw', 'SessionFields', 'BtnAdminShutdown', 'OverlayStrip', 'BarOverlay', 'TxtOverlayFree', 'BtnRestartLauncher', 'BtnAdminTaskMgr', 'BtnAdminSteam', 'BtnAdminFleet', 'IconPause', 'LockBox', 'IconLock', 'LampLock', 'LampCaps', 'TxtAdminUwf', 'IconAdminUwf', 'ImgRunning', 'SystemMenu', 'LampSysUwf', 'TxtSysUwf', 'BarSysOverlay', 'TxtSysOverlay', 'LampSysPage', 'TxtSysPage', 'InfoPanel', 'TxtInfoTitle', 'TxtInfoText', 'BtnInfoOk', 'NoticePanel', 'TxtNoticeGame', 'TxtNoticeText', 'BtnNoticeOk', 'BtnLayout', 'GameBar', 'SelectedInfo', 'TxtGameRunning', 'BtnResumeGame', 'BtnQuitGame') {
         Set-Variable -Name $name -Value $Window.FindName($name) -Scope Script
@@ -5774,6 +5831,17 @@ try {
     })
 
     $BtnAdminLogin.Add_Click({ Submit-AdminLogin })
+    $BtnAdminAuthMode.Add_Click({
+        if ($script:AdminAfterAuth) {
+            $script:AdminAfterAuth = $null
+            $PasswordInput.Clear()
+            Set-AdminPage 'menu'
+        }
+        else {
+            Set-AdminAuthMode $(if ($script:AdminAuthMode -eq 'pin') { 'windows' } else { 'pin' })
+            [void]$PasswordInput.Focus()
+        }
+    })
     $SteamMaintenanceBanner = $Window.FindName('SteamMaintenanceBanner')
     $BtnRestartLauncher.Add_Click({ Close-Launcher 2 })
     $BtnAdminTaskMgr.Add_Click({ Open-TaskManager })
