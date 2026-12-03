@@ -54,6 +54,15 @@ try {
     $clubAdmin = [string](Get-Content -LiteralPath (Join-Path $PSScriptRoot 'apps.json') -Raw -Encoding UTF8 | ConvertFrom-Json).club.adminComputer
     if ($clubAdmin) { $script:AdminComputer = $clubAdmin }
 } catch { }
+$script:AdminExtraIps = @()
+try {
+    $activeClub = (Get-Content (Join-Path $PSScriptRoot 'apps.json') -Raw -Encoding UTF8 | ConvertFrom-Json).club
+    $activeCount = $(if ($activeClub.computers) { [int]$activeClub.computers } else { 14 })
+    $profile = @((Get-Content (Join-Path $PSScriptRoot 'cockpit-networks.json') -Raw -Encoding UTF8 | ConvertFrom-Json).profiles | Where-Object { $_.adminComputer -eq $script:AdminComputer -and $_.computers -eq $activeCount }) | Select-Object -First 1
+    $value = [string]$profile.addresses.($script:AdminComputer)
+    $parsed = $null
+    if ([Net.IPAddress]::TryParse($value,[ref]$parsed)) { $script:AdminExtraIps = @($parsed.ToString()) }
+} catch { }
 $script:AdminIps = @()
 $script:AdminIpsUntil = [datetime]::MinValue
 $script:RestartSelf = $false
@@ -912,6 +921,7 @@ function Test-AdminSource([System.Net.IPAddress]$Remote) {
     if (-not $Remote) { return $false }
     if ($Remote.IsIPv4MappedToIPv6) { $Remote = $Remote.MapToIPv4() }
     $ip = $Remote.ToString()
+    if ($script:AdminExtraIps -contains $ip) { return $true }
     if ($env:COMPUTERNAME -eq $script:AdminComputer -and [System.Net.IPAddress]::IsLoopback($Remote)) { return $true }
     # 1. Адреса по имени: при несовпадении узнаём заново, вдруг адрес сменился
     foreach ($fresh in $false, $true) {

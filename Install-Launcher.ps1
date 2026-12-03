@@ -226,6 +226,7 @@ if ($Uninstall) {
     if (Test-Path -LiteralPath $fleetLink) { Remove-Item -LiteralPath $fleetLink -Force }
     if (Test-Path -LiteralPath $statsLink) { Remove-Item -LiteralPath $statsLink -Force }
     Remove-NetFirewallRule -Name $firewallRule -ErrorAction SilentlyContinue
+    Remove-NetFirewallRule -Name 'SIMRACE Agent Radmin Admin' -ErrorAction SilentlyContinue
     Remove-NetFirewallRule -Name 'SIMRACE ACC Server' -ErrorAction SilentlyContinue
     Remove-NetFirewallRule -Name 'SIMRACE ACC Telemetry' -ErrorAction SilentlyContinue
     if (Test-Path -LiteralPath $target)  { Remove-Item -LiteralPath $target -Recurse -Force }
@@ -237,7 +238,7 @@ if ($Uninstall) {
 
 # Копируем файлы
 New-Item -ItemType Directory -Path (Join-Path $target 'images') -Force | Out-Null
-foreach ($file in 'SimraceLauncher.ps1', 'LauncherSettings.ps1', 'Settings-Launcher.cmd', 'Start-Launcher.cmd', 'Fleet.ps1', 'Fleet.cmd', 'Stats.ps1', 'Stats.cmd', 'WebPanel.ps1', 'WebPanel.html', 'Test-CockpitNetwork.ps1', 'UwfPanel.ps1', 'SimraceAgent.ps1', 'Update-Apply.ps1', 'version.txt', 'apps.json', 'facts.txt', 'logo.png', 'background.jpg', 'dash.png', 'dash-off.png', 'qr-telegram.png', 'qr-site.png', 'wheel-nardi.png', 'wheel-cs.png', 'wheel-ks.png') {
+foreach ($file in 'SimraceLauncher.ps1', 'LauncherSettings.ps1', 'Settings-Launcher.cmd', 'Start-Launcher.cmd', 'Fleet.ps1', 'Fleet.cmd', 'Stats.ps1', 'Stats.cmd', 'WebPanel.ps1', 'WebPanel.html', 'Test-CockpitNetwork.ps1', 'cockpit-networks.json', 'UwfPanel.ps1', 'SimraceAgent.ps1', 'Update-Apply.ps1', 'version.txt', 'apps.json', 'facts.txt', 'logo.png', 'background.jpg', 'dash.png', 'dash-off.png', 'qr-telegram.png', 'qr-site.png', 'wheel-nardi.png', 'wheel-cs.png', 'wheel-ks.png') {
     $source = Join-Path $PSScriptRoot $file
     # При обновлении настройки сохраняются: игры, логины и кнопки под плитками
     if ($file -eq 'apps.json' -and -not $ResetConfig -and (Test-Path -LiteralPath (Join-Path $target 'apps.json'))) {
@@ -406,6 +407,20 @@ if (Test-Path -LiteralPath $accServerExe) {
 # Обновление по сети: служба принимает подключения только из локальной сети
 Remove-NetFirewallRule -Name $firewallRule -ErrorAction SilentlyContinue
 New-NetFirewallRule -Name $firewallRule -DisplayName 'SIMRACE: обновление лаунчера по сети' -Direction Inbound -Protocol TCP -LocalPort 47615 -RemoteAddress LocalSubnet -Action Allow -Profile Any | Out-Null
+
+# Резервный Radmin-канал принимает команды только от точного VPN-адреса управляющего ПК своего клуба.
+Remove-NetFirewallRule -Name 'SIMRACE Agent Radmin Admin' -ErrorAction SilentlyContinue
+try {
+    $activeAdmin = $(if ($config.club.adminComputer) { [string]$config.club.adminComputer } else { 'SIMRACE-14' })
+    $activeCount = $(if ($config.club.computers) { [int]$config.club.computers } else { 14 })
+    $networkProfile = @((Get-Content (Join-Path $target 'cockpit-networks.json') -Raw -Encoding UTF8 | ConvertFrom-Json).profiles | Where-Object { $_.adminComputer -eq $activeAdmin -and $_.computers -eq $activeCount }) | Select-Object -First 1
+    $radminAdmin = [string]$networkProfile.addresses.$activeAdmin
+    $vpnAdapters = @(Get-NetAdapter -IncludeHidden | Where-Object { "$($_.Name) $($_.InterfaceDescription)" -match '(?i)radmin' })
+    $adminIp = $null
+    if ([Net.IPAddress]::TryParse($radminAdmin, [ref]$adminIp) -and $adminIp.AddressFamily -eq [Net.Sockets.AddressFamily]::InterNetwork -and $adminIp.GetAddressBytes()[0] -eq 26 -and $vpnAdapters.Count -gt 0) {
+        New-NetFirewallRule -Name 'SIMRACE Agent Radmin Admin' -DisplayName 'SIMRACE: управляющий ПК через Radmin' -Direction Inbound -Protocol TCP -LocalPort 47615 -RemoteAddress $radminAdmin -InterfaceAlias @($vpnAdapters.Name) -Action Allow -Profile Any | Out-Null
+    }
+} catch { Write-Host "Radmin-правило не настроено: $_" }
 
 # Веб-панель: только на управляющем компьютере клуба, от имени SYSTEM, с загрузки. Адрес: http://<управляющий>:8014
 $clubAdmin = $(if ($config.club -and $config.club.adminComputer) { [string]$config.club.adminComputer } else { 'SIMRACE-14' })
