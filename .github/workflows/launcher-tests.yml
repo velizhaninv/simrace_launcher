@@ -6,8 +6,6 @@ jobs:
   windows-powershell:
     runs-on: windows-latest
     timeout-minutes: 15
-    env:
-      SIMRACE_TEST_PIN: '1122'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -16,10 +14,12 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
+          $failed = @()
           foreach ($test in Get-ChildItem tests -Filter '*.Tests.ps1') {
             & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File $test.FullName
-            if ($LASTEXITCODE -ne 0) { throw "Failed: $($test.Name)" }
+            if ($LASTEXITCODE -ne 0) { $failed += $test.Name }
           }
+          if ($failed.Count) { throw "Failed: $($failed -join ', ')" }
   web-panel:
     runs-on: ubuntu-latest
     timeout-minutes: 5

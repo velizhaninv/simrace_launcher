@@ -13,7 +13,18 @@ function Import-TestFunctions([string]$File, [string[]]$Names) {
     $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $root $File), [ref]$null, [ref]$errors)
     if ($errors) { throw ($errors | Out-String) }
     foreach ($fn in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in $Names }, $true)) {
-        Invoke-Expression ($fn.Extent.Text -replace '^function\s+', 'function script:')
+        $source = $fn.Extent.Text
+        # Replace only verifier configuration in the test copy. Production PIN never belongs in CI.
+        if ($fn.Name -eq 'Test-LauncherPin' -and -not $env:SIMRACE_TEST_PIN) {
+            $fixtureSalt = [byte[]](1..16)
+            $derive = [Security.Cryptography.Rfc2898DeriveBytes]::new('7319', $fixtureSalt, 100000)
+            try { $fixtureHash = $derive.GetBytes(32) } finally { $derive.Dispose() }
+            $saltLine = '$salt = [Convert]::FromBase64String("' + [Convert]::ToBase64String($fixtureSalt) + '")'
+            $hashLine = '$expected = [byte[]]@(' + (($fixtureHash | ForEach-Object { '0x{0:x2}' -f $_ }) -join ',') + ')'
+            $source = [regex]::Replace($source, '(?m)^\s*\$salt = [^\r\n]+', [Text.RegularExpressions.MatchEvaluator]{param($m) $saltLine})
+            $source = [regex]::Replace($source, '(?m)^\s*\$expected = [^\r\n]+', [Text.RegularExpressions.MatchEvaluator]{param($m) $hashLine})
+        }
+        Invoke-Expression ($source -replace '^function\s+', 'function script:')
     }
 }
 Add-Type @'
@@ -41,8 +52,9 @@ $script:Reboots = 0
 $script:Updates = 0
 $script:Pending = ''
 $script:Protected = $true
-$env:SystemRoot = [System.IO.Path]::GetTempPath()
-$pin = $env:SIMRACE_TEST_PIN
+# Windows crypto resolves provider DLLs through SystemRoot; never replace the real Windows path.
+if (-not $env:SystemRoot) { $env:SystemRoot = [System.IO.Path]::GetTempPath() }
+$pin = $(if ($env:SIMRACE_TEST_PIN) { $env:SIMRACE_TEST_PIN } else { '7319' }) # synthetic fixture, not a deployed credential
 Assert ($pin -match '^\d{4}$') 'Set SIMRACE_TEST_PIN to the configured four-digit PIN.'
 Assert (Test-LauncherPin $pin) 'Configured PIN rejected'
 foreach ($wrong in @('', 'abcd', '12345', '0000')) { Assert (-not (Test-LauncherPin $wrong)) 'Invalid PIN accepted' }
