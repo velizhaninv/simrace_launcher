@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 # Loads real WPF XAML without showing windows or starting launcher/Steam/services.
 $ErrorActionPreference='Stop'
 if($env:OS -ne 'Windows_NT'){'SKIP: WPF semantic smoke test requires Windows';return}

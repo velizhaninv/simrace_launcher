@@ -1014,6 +1014,7 @@ function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
                 openingRadmin = [bool]$script:RadminCmd
                 radminError = $script:RadminError
                 radminOpenedAt = $script:RadminOpenedAt
+                steamAccountDiagnostic = $script:LauncherReport.steamAccountDiagnostic
                 supportsRemoteLaunch = [bool]($script:LauncherReport.launchCatalog -and $script:LauncherReport.launchWithoutAccount -and [int]$script:LauncherReport.steamLaunchPolicy -ge 2)
                 supportsLaunchCancel = [bool]$script:LauncherReport.supportsLaunchCancel
                 pendingLaunchId = $(if ($script:LaunchGameCmd) { $script:LaunchGameCmd.id } else { [string]$script:LauncherReport.remoteLaunch.id })

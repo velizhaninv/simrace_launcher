@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 # Isolated account/close-game tests: synthetic VDF, no Steam or Windows actions.
 $ErrorActionPreference='Stop';$root=Split-Path $PSScriptRoot -Parent
 function Assert($Value,$Message){if(-not $Value){throw $Message}}
@@ -36,13 +36,13 @@ try{
  $menu=@(Get-TileMenuActions $app);Assert ($menu.Count -eq 2 -and $menu[0].Name -eq 'Запустить сервер' -and $menu[1].Action -eq 'choose-steam') 'ACC lost server or account menu entry'
  $plain=[pscustomobject]@{Kind='exe';SteamAppId=$null;Category='pro';Account=$null;Extra=$null;Extra2=$null}
  Assert (-not (Get-GameLaunchPolicy $plain).Choose -and @(Get-TileMenuActions $plain).Count -eq 0) 'Non-Steam game forced through Steam'
- $env:COMPUTERNAME='SIMRACE-8';$p=Get-GameLaunchPolicy $app;Assert ($p.Choose -and -not $p.Account) 'Missing own grey account silently used another PC login'
+ $env:COMPUTERNAME='SIMRACE-8';$p=Get-GameLaunchPolicy $app;Assert (-not $p.Choose -and $p.Error -and -not $p.Account) 'Missing own grey account opened chooser or used another PC login'
  $env:COMPUTERNAME='SIMRACE-14';$script:Launches=0;$script:SteamRunning=$true;$script:ActiveAccount='club_gray_login';$TxtOverlayTitle=[pscustomobject]@{Text=''};$TxtOverlayText=[pscustomobject]@{Text=''}
  Start-App $app;Assert ($script:Launches -eq 1 -and $script:Session.Account -eq 'club_gray_login' -and $script:Session.StrictAccount) 'Shared Start-App bypassed grey policy'
  $app.Category='pro';Start-App $app;Assert ($script:Session.ChooseAccount -and $script:Session.Stage -eq 'closing-steam' -and $script:Launches -eq 1) 'Shared Start-App skipped PRO choice'
  $app.Category='racing';Start-App $app $true;Assert $script:Session.ChooseAccount 'Manual choice did not override FUN/RACING default'
  $saved=Get-Content $vdf -Raw;($saved -replace '"SimRace4"','"SimRace14"')|Set-Content $vdf -Encoding UTF8
- $p=Get-GameLaunchPolicy $app;Assert ($p.Choose -and -not $p.Account) 'Ambiguous grey names picked arbitrary account'
+ $p=Get-GameLaunchPolicy $app;Assert (-not $p.Choose -and $p.Error -and -not $p.Account) 'Ambiguous grey names opened chooser or picked arbitrary account'
  $app.Account='club_gray_login';$p=Get-GameLaunchPolicy $app;Assert ($p.Account -eq 'club_gray_login') 'Valid explicit mapping did not disambiguate identical names'
  Import-Functions 'SimraceLauncher.ps1' @('Update-RemoteGameLaunch','Get-RemoteGameApp','Get-RemoteGameNotices')
  function Get-EndSessionTarget{'session:fixture'}

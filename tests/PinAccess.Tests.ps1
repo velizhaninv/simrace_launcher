@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 # Runs extracted functions with mocks. Does not start the agent or touch Windows/UWF.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent

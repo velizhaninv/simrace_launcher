@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 # Offline tests: extract functions; never start a service or real game.
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent

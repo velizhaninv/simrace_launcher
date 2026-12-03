@@ -990,7 +990,7 @@ function Get-GameLaunchPolicy($App, [bool]$ForcePicker = $false) {
             $mapped = @($accounts | Where-Object { $_.Login -ieq [string]$App.Account })
             if ($mapped.Count -eq 1) { return @{ Choose = $false; Account = [string]$mapped[0].Login; Strict = $true } }
         }
-        return @{ Choose = $true; Account = $null; Strict = $false; Hint = 'Клубный аккаунт этого кокпита не найден однозначно. Выбери аккаунт в Steam.' }
+        return @{ Choose = $false; Account = $null; Strict = $true; Error = 'Не найден единственный серый Steam-аккаунт этого кокпита. Обратись к администратору.' }
     }
     return @{ Choose = [bool]($script:Config.askSteamAccount -and $App.AskAccount -ne $false); Account = $App.Account; Strict = $false }
 }
@@ -1577,6 +1577,8 @@ function Start-App($App, [bool]$ChooseAccount = $false) {
     if ($script:SteamMaintenance) { return }
     $script:CancelledLaunch = $null
     $policy = Get-GameLaunchPolicy $App $ChooseAccount
+    $script:LastSteamPolicy = @{ category = [string]$App.Category; choose = [bool]$policy.Choose; matched = [bool]$policy.Account; error = [string]$policy.Error }
+    if ($policy.Error) { Show-Overlay 'Не найден клубный Steam-аккаунт' $policy.Error 'Закрыть'; return }
     $ChooseAccount = [bool]$policy.Choose
     $Account = $policy.Account
     if ((Test-GameUsesSteam $App) -and -not $script:SteamExe) { Show-Overlay 'Steam не найден' 'Позови администратора клуба.' 'Закрыть'; return }
@@ -1713,7 +1715,8 @@ function Update-Session {
                     return
                 }
                 Set-SteamAccount $session.Account
-                [void](Start-Process -FilePath $script:SteamExe -ArgumentList '-silent')
+                # Explicit login prevents Steam's native account picker from overriding AutoLoginUser. No password is passed.
+                [void](Start-Process -FilePath $script:SteamExe -ArgumentList @('-silent','-login',[string]$session.Account))
                 Set-SessionStage 'waiting-login'
             }
             catch {
@@ -4360,6 +4363,7 @@ function Update-AgentReport {
         supportsSessionStart = [bool]($script:Config.requireSession -ne $false)
         startSessionAck = $script:StartSessionAck
         startSessionError = $script:StartSessionError
+        steamAccountDiagnostic = $script:LastSteamPolicy
         steamLaunchPolicy = 2
         launchWithoutAccount = $true
         launchCatalog = Get-RemoteLaunchCatalog

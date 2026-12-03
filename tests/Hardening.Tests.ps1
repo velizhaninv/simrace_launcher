@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 # Regression fixtures for audit findings. No real Windows, Steam, UWF or cockpit actions.
 $ErrorActionPreference='Stop';$root=Split-Path $PSScriptRoot -Parent
 function Assert($Value,$Message){if(-not $Value){throw $Message}}

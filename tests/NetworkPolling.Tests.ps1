@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 # Offline telemetry tests and loopback-only TCP fixtures; no Windows settings change.
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
