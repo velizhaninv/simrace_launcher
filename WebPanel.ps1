@@ -89,6 +89,7 @@ $script:QueryScript = {
     $results = @{}
     foreach ($item in $items) {
         $answer = $null
+        $failure = 'TCP-порт службы не ответил за 2,5 секунды. Проверь питание, сеть и брандмауэр.'
         if ($item.Task -and $item.Task.Status -eq 'RanToCompletion' -and $item.Client.Connected) {
             try {
                 $stream = $item.Client.GetStream()
@@ -100,8 +101,13 @@ $script:QueryScript = {
                 $reader = New-Object System.IO.StreamReader($stream, $encoding, $false, 4096, $true)
                 $answer = $reader.ReadLine()
             }
-            catch { }
+            catch { $failure = 'Соединение установлено, но служба не ответила: ' + $_.Exception.GetBaseException().Message }
         }
+        elseif ($item.Task -and $item.Task.IsFaulted) {
+            $cause = $item.Task.Exception.GetBaseException()
+            $failure = $(if ($cause -is [Net.Sockets.SocketException] -and $cause.SocketErrorCode -in 'HostNotFound','NoData','TryAgain') { 'Windows не определила адрес по имени ПК. Проверь DNS и имя компьютера.' } else { 'Нет подключения к службе: ' + $cause.Message })
+        }
+        if (-not $answer) { $answer = (@{ ok = $false; error = $failure } | ConvertTo-Json -Compress) }
         $item.Client.Close()
         $results[$item.Name] = $answer
     }
@@ -358,7 +364,7 @@ function Invoke-Api($Context, [string]$Path) {
             $body = Read-Body $request
             $name = [string]$body.name
             if ($script:Names -notcontains $name) { return Send-Json $Context @{ ok = $false; error = 'Неизвестный кокпит.' } 400 }
-            $command = @{ action = 'launch-game'; gameId = [string]$body.gameId; account = [string]$body.account; requestId = [string]$body.requestId; noticesReviewed = ($body.noticesReviewed -eq $true) }
+            $command = @{ action = 'launch-game'; gameId = [string]$body.gameId; requestId = [string]$body.requestId; noticesReviewed = ($body.noticesReviewed -eq $true) }
             $results = Invoke-CockpitCommand @($name) ($command | ConvertTo-Json -Compress)
             return Send-Json $Context $results[$name]
         }

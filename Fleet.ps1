@@ -34,6 +34,7 @@ $script:QueryScript = {
     $results = @{}
     foreach ($item in $items) {
         $answer = $null
+        $failure = 'TCP-порт службы не ответил за 2,5 секунды. Проверь питание, сеть и брандмауэр.'
         if ($item.Task -and $item.Task.Status -eq 'RanToCompletion' -and $item.Client.Connected) {
             try {
                 $stream = $item.Client.GetStream()
@@ -46,8 +47,13 @@ $script:QueryScript = {
                 $reader = New-Object System.IO.StreamReader($stream, $encoding, $false, 4096, $true)
                 $answer = $reader.ReadLine()
             }
-            catch { }
+            catch { $failure = 'Соединение установлено, но служба не ответила: ' + $_.Exception.GetBaseException().Message }
         }
+        elseif ($item.Task -and $item.Task.IsFaulted) {
+            $cause = $item.Task.Exception.GetBaseException()
+            $failure = $(if ($cause -is [Net.Sockets.SocketException] -and $cause.SocketErrorCode -in 'HostNotFound','NoData','TryAgain') { 'Windows не определила адрес по имени ПК. Проверь DNS и имя компьютера.' } else { 'Нет подключения к службе: ' + $cause.Message })
+        }
+        if (-not $answer) { $answer = (@{ ok = $false; error = $failure } | ConvertTo-Json -Compress) }
         $item.Client.Close()
         $results[$item.Name] = $answer
     }
@@ -448,7 +454,8 @@ function Show-Result($Row, $Answer, [string]$Latest) {
         $Row.VolumeButton.IsEnabled = $false
         $Row.Volumes = $null
         $Row.NameCell.Foreground = New-Brush '#FFFFFF'
-        $Row.Now.Text = 'выключен или служба старая'
+        $Row.Now.Text = $(if ($data.error) { [string]$data.error } else { 'Нет ответа службы.' })
+        $Row.Now.ToolTip = $Row.Now.Text
         $Row.Now.Foreground = New-Brush '#7C8085'
         return
     }
@@ -470,6 +477,7 @@ function Show-Result($Row, $Answer, [string]$Latest) {
     $Row.Uwf.Foreground = New-Brush $(if ($data.uwfNow) { '#37C552' } else { '#E5301A' })
     $Row.NameCell.Foreground = New-Brush $(if ($data.uwfNow) { '#FFFFFF' } else { '#FF6A55' })
     $Row.NameCell.ToolTip = $(if ($data.uwfNow) { $null } else { 'Защита выключена' })
+    if ($data.uwfKnown -eq $false) { $Row.Uwf.Text = 'проверяется'; $Row.Uwf.Foreground = New-Brush '#A2A6AB'; $Row.NameCell.Foreground = New-Brush '#FFFFFF'; $Row.NameCell.ToolTip = 'Получение телеметрии UWF' }
 
     $total = [double]$data.usedMb + [double]$data.freeMb
     if ($data.uwfNow -and $total -gt 0) {

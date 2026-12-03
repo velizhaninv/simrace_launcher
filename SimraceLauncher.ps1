@@ -4005,7 +4005,7 @@ function Update-RemoteSessionEnd($Command) {
     }
 }
 
-# Каталог удалённого запуска содержит только игры этого лаунчера и логины сохранённых входов.
+# Каталог удалённого запуска содержит только игры этого лаунчера.
 function Get-RemoteGameApp([string]$Id) {
     return @($script:Tiles | ForEach-Object { $_.Tag } | Where-Object { $_.Id -ceq $Id -and $_.Kind -ne 'missing' }) | Select-Object -First 1
 }
@@ -4020,28 +4020,10 @@ function Get-RemoteGameNotices($App) {
 
 function Get-RemoteLaunchCatalog {
     if ($script:RemoteCatalog -and (Get-Date) -lt $script:RemoteCatalogUntil) { return $script:RemoteCatalog }
-    $accounts = @()
-    if ($script:SteamRoot -and $script:SteamExe) {
-        $vdf = Join-Path $script:SteamRoot 'config\loginusers.vdf'
-        if (Test-Path -LiteralPath $vdf) {
-            try {
-                $text = Get-Content -LiteralPath $vdf -Raw -Encoding UTF8
-                foreach ($block in [regex]::Matches($text, '"\d{17}"\s*\{([^}]*)\}')) {
-                    $name = [regex]::Match($block.Groups[1].Value, '(?i)"AccountName"\s+"([^"\r\n]+)"')
-                    if ($name.Success -and @($accounts | ForEach-Object { $_.id }) -cnotcontains $name.Groups[1].Value) {
-                        $nick = [regex]::Match($block.Groups[1].Value, '(?i)"PersonaName"\s+"((?:\\.|[^"\\])*)"')
-                        $label = $(if ($nick.Success -and $nick.Groups[1].Value.Trim()) { $nick.Groups[1].Value.Replace('\"','"').Replace('\\','\') } else { $name.Groups[1].Value })
-                        $accounts += @{ id = $name.Groups[1].Value; name = $label }
-                    }
-                }
-            }
-            catch { Write-Log 'Не удалось прочитать список сохранённых аккаунтов Steam' }
-        }
-    }
     $games = @($script:Tiles | ForEach-Object { $_.Tag } | Where-Object { $_.Kind -ne 'missing' } | ForEach-Object {
         @{ id = [string]$_.Id; name = [string]$_.Name; steam = [bool]$_.SteamAppId; notices = @(Get-RemoteGameNotices $_) }
     })
-    $script:RemoteCatalog = @{ games = $games; accounts = @($accounts) }
+    $script:RemoteCatalog = @{ games = $games }
     $script:RemoteCatalogUntil = (Get-Date).AddSeconds(20)
     return $script:RemoteCatalog
 }
@@ -4122,13 +4104,9 @@ function Update-RemoteGameLaunch($Command) {
         if ([string]$Command.target -cne [string](Get-EndSessionTarget)) { throw 'Состояние сеанса изменилось. Повтори команду.' }
         $app = Get-RemoteGameApp ([string]$Command.gameId)
         if (-not $app) { throw 'Игра не найдена на этом ПК.' }
-        $script:RemoteCatalogUntil = [datetime]::MinValue
-        $catalog = Get-RemoteLaunchCatalog
-        $account = [string]$Command.account
-        if ($app.SteamAppId -and (-not $account -or @($catalog.accounts | ForEach-Object { $_.id }) -cnotcontains $account)) { throw 'Выбери сохранённый Steam-аккаунт этого ПК.' }
         if (@(Get-RemoteGameNotices $app).Count -gt 0 -and $Command.noticesReviewed -ne $true) { throw 'Подтверди напоминание о штурвале перед запуском.' }
         $copy = $app | Select-Object *
-        $copy.Account = $(if ($app.SteamAppId) { $account } else { $null })
+        $copy.Account = $null # Удалённый запуск не переключает аккаунт Steam.
         if ($script:TimerState -eq 'idle') { Start-ClubSession }
         if ($script:TimerState -ne 'running') { throw 'Не удалось начать сеанс.' }
         if ($script:ServiceMode) { Exit-ServiceMode }
@@ -4261,6 +4239,7 @@ function Update-AgentReport {
         supportsSessionStart = [bool]($script:Config.requireSession -ne $false)
         startSessionAck = $script:StartSessionAck
         startSessionError = $script:StartSessionError
+        launchWithoutAccount = $true
         launchCatalog = Get-RemoteLaunchCatalog
         supportsLaunchCancel = $true
         cancelLaunchAck = $script:CancelLaunchAck

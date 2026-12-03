@@ -124,7 +124,6 @@
     <p>Если сеанс не начат, он начнётся вместе с игрой.</p>
     <label for="launchSelectGame">Игра на этом ПК</label>
     <select id="launchSelectGame" required></select>
-    <div id="launchAccountRow"><label for="launchSelectAccount">Аккаунт Steam</label><select id="launchSelectAccount"></select></div>
     <div id="launchNotice"></div>
     <label class="notice-check" id="launchNoticeRow"><input type="checkbox" id="launchReviewed">Подтверждаю, оборудование подготовлено</label>
     <div class="err" id="launchError" role="status"></div>
@@ -198,13 +197,14 @@ function render() {
     const d = state.rows[name];
     const checked = selected.has(name) ? 'checked' : '';
     if (!d || !d.ok) {
-      rows.push(`<tr><td><input type="checkbox" data-name="${name}" ${checked}></td><td class="name">${name}</td><td style="color:var(--red)">нет связи</td><td></td><td></td><td></td><td></td><td></td><td style="color:var(--dim)">выключен или служба старая</td><td></td></tr>`);
+      rows.push(`<tr><td><input type="checkbox" data-name="${name}" ${checked}></td><td class="name">${name}</td><td style="color:var(--red)">нет связи</td><td></td><td></td><td></td><td></td><td></td><td style="color:var(--dim)">${esc(d?.error || 'Нет ответа службы')}</td><td></td></tr>`);
       continue;
     }
     const s = d.session;
     const old = state.latest && d.version !== state.latest;
     let uwf = d.uwfNow ? 'включена' : 'выключена';
     if (!!d.uwfNow !== !!d.uwfNext) uwf += d.uwfNext ? ' → вкл' : ' → выкл';
+    if (d.uwfKnown === false) uwf = 'проверяется';
     const total = (d.usedMb || 0) + (d.freeMb || 0);
     let overlay = '—', overColor = 'var(--dim)';
     if (d.uwfNow && total > 0) { const part = d.usedMb / total; overlay = `${gb(d.usedMb)} / ${Math.round(total / 1024)} ГБ`; overColor = part >= .9 ? 'var(--red)' : part >= .75 ? 'var(--amber)' : '#fff'; }
@@ -247,15 +247,15 @@ function render() {
     if (d.message && d.updateOk === false) { now = d.message; nowColor = '#ff6a55'; }
     rows.push(`<tr>
       <td><input type="checkbox" data-name="${name}" ${checked}></td>
-      <td class="name" style="color:${d.uwfNow ? '#fff' : '#ff6a55'}" title="${d.uwfNow ? '' : 'Защита выключена'}">${name}</td>
+      <td class="name" style="color:${d.uwfKnown === false || d.uwfNow ? '#fff' : '#ff6a55'}" title="${d.uwfNow ? '' : 'Защита выключена'}">${name}</td>
       <td><div class="icons">${health(d)}</div></td>
       <td style="color:${old ? 'var(--amber)' : '#fff'}">${esc(d.version)}</td>
-      <td style="color:${d.uwfNow ? 'var(--green)' : 'var(--red)'}">${uwf}</td>
+      <td style="color:${d.uwfKnown === false ? 'var(--dim)' : d.uwfNow ? 'var(--green)' : 'var(--red)'}">${uwf}</td>
       <td style="color:${overColor}">${overlay}</td>
       <td style="color:${pageColor}">${page}</td>
       <td style="color:${sessionColor}">${session}</td>
       <td style="color:${nowColor}" title="${esc(now)}">${esc(now)}</td>
-      <td>${canCancelLaunch ? `<button class="launch-button" data-cancel-launch="${name}" data-launch-id="${esc(d.pendingLaunchId)}" ${d.cancellingLaunch ? 'disabled' : ''}>Отменить запуск</button>` : ''}<button class="launch-button" data-radmin="${name}" ${d.supportsRemoteRadmin && !d.openingRadmin ? '' : 'disabled'} title="Запустить или открыть Radmin VPN на кокпите">Radmin</button><button class="launch-button" data-launch="${name}" ${d.supportsRemoteLaunch && !game && !d.launchingGame && d.state === 'idle' ? '' : 'disabled'} title="Выбрать игру и аккаунт Steam">▶ Игра</button><button class="vol" data-volume="${name}" ${s ? '' : 'disabled'} title="Громкость на ${name}"><svg viewBox="0 0 22 22" width="22" height="22"><path d="${ICONS.speaker}" fill="none" stroke="#c9ccd0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></td>
+      <td>${canCancelLaunch ? `<button class="launch-button" data-cancel-launch="${name}" data-launch-id="${esc(d.pendingLaunchId)}" ${d.cancellingLaunch ? 'disabled' : ''}>Отменить запуск</button>` : ''}<button class="launch-button" data-radmin="${name}" ${d.supportsRemoteRadmin && !d.openingRadmin ? '' : 'disabled'} title="Запустить или открыть Radmin VPN на кокпите">Radmin</button><button class="launch-button" data-launch="${name}" ${d.supportsRemoteLaunch && !game && !d.launchingGame && d.state === 'idle' ? '' : 'disabled'} title="Выбрать игру">▶ Игра</button><button class="vol" data-volume="${name}" ${s ? '' : 'disabled'} title="Громкость на ${name}"><svg viewBox="0 0 22 22" width="22" height="22"><path d="${ICONS.speaker}" fill="none" stroke="#c9ccd0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></td>
     </tr>`);
   }
   $('rows').innerHTML = rows.join('');
@@ -397,16 +397,13 @@ function closeGameLaunch() {
 }
 function updateLaunchChoices() {
   const game = (launchOptions?.games || []).find(g => g.id === $('launchSelectGame').value);
-  const steam = !!game?.steam;
-  $('launchAccountRow').style.display = steam ? 'block' : 'none';
-  $('launchSelectAccount').required = steam;
   const notices = game?.notices || [];
   $('launchNotice').textContent = notices.join('\n');
   $('launchNoticeRow').style.display = notices.length ? 'flex' : 'none';
   $('launchReviewed').checked = false;
   $('launchReviewed').required = !!notices.length;
-  $('launchSubmit').disabled = !game || (steam && !(launchOptions?.accounts || []).length);
-  $('launchError').textContent = steam && !(launchOptions?.accounts || []).length ? 'На ПК нет сохранённых аккаунтов Steam. Сначала войди в Steam на кокпите.' : '';
+  $('launchSubmit').disabled = !game;
+  $('launchError').textContent = '';
 }
 async function openGameLaunch(name) {
   if (launchSending) return;
@@ -414,8 +411,7 @@ async function openGameLaunch(name) {
   launchRequestId = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 14);
   $('launchTitle').textContent = 'Запуск · ' + name;
   $('launchSelectGame').innerHTML = '';
-  $('launchSelectAccount').innerHTML = '';
-  $('launchError').textContent = 'Получаю игры и аккаунты...';
+  $('launchError').textContent = 'Получаю список игр...';
   $('launchNotice').textContent = '';
   $('launchNoticeRow').style.display = 'none';
   $('launchSubmit').disabled = true;
@@ -426,7 +422,6 @@ async function openGameLaunch(name) {
     if (!data.ok) throw new Error(data.error || 'Нет ответа кокпита');
     launchOptions = data;
     $('launchSelectGame').innerHTML = '<option value="">Выбери игру</option>' + (data.games || []).map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('');
-    $('launchSelectAccount').innerHTML = '<option value="">Выбери аккаунт Steam</option>' + (data.accounts || []).map(a => { const account = typeof a === 'string' ? {id:a,name:a} : a; return `<option value="${esc(account.id)}">${esc(account.name || account.id)}</option>`; }).join('');
     updateLaunchChoices();
     if (!(data.games || []).length) $('launchError').textContent = 'На этом ПК нет доступных игр.';
     $('launchSelectGame').focus();
@@ -444,7 +439,7 @@ $('launchForm').onsubmit = async e => {
   $('launchSubmit').disabled = true; $('launchCancel').disabled = true;
   $('launchError').textContent = 'Отправляю команду...';
   try {
-    const data = await api('/api/launch-game', { name: launchName, gameId, account: $('launchSelectAccount').value, requestId: launchRequestId, noticesReviewed: $('launchReviewed').checked });
+    const data = await api('/api/launch-game', { name: launchName, gameId, requestId: launchRequestId, noticesReviewed: $('launchReviewed').checked });
     if (!data.ok || data.error) throw new Error(data.error || 'Команда отклонена');
     setStatus('Команда запуска отправлена на ' + launchName + '. Результат появится в столбце «Сейчас».', 15000);
     launchSending = false;

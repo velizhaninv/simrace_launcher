@@ -315,23 +315,45 @@ function Start-Update {
 }
 
 # Шкала оверлея: значения обновляются здесь раз в 10 секунд, а лаунчер получает готовый ответ без задержки
+# Медленные WMI/CIM-запросы выполняются отдельно от TCP и локального канала.
+# Одновременно допускается только один сборщик. Зависший провайдер не блокирует службу.
 function Update-OverlayCache {
+    if ($script:TelemetryJob) {
+        if (-not $script:TelemetryJob.Async.IsCompleted) { return }
+        $job = $script:TelemetryJob
+        $script:TelemetryJob = $null
+        try {
+            $result = @($job.Ps.EndInvoke($job.Async)) | Select-Object -Last 1
+            if ($result) {
+                if ($result.Filter) { $script:StatusFilter = $result.Filter }
+                if ($result.OverlayOk) { $script:OverlayData = $result.Overlay }
+                if ($result.PagesOk) { $script:OverlayData.pages = @($result.Pages) }
+                if ($result.MacsOk) { $script:WakeMacs = @($result.Macs); $script:WakeMacsUntil = (Get-Date).AddMinutes(10) }
+                $script:TelemetryAt = Get-Date
+            }
+        }
+        catch { Write-Log "Телеметрия не обновлена: $($_.Exception.Message)" }
+        finally { $job.Ps.Dispose() }
+        $script:OverlayNext = (Get-Date).AddSeconds(10)
+    }
     if ((Get-Date) -lt $script:OverlayNext) { return }
-    $script:OverlayNext = (Get-Date).AddSeconds(10)
-    try {
-        $filter = Get-UwfFilter
-        $overlay = Get-CimInstance -Namespace 'root\standardcimv2\embedded' -ClassName UWF_Overlay -ErrorAction Stop | Select-Object -First 1
-        $script:OverlayData = @{ ok = $true; enabled = [bool]($filter -and $filter.CurrentEnabled); usedMb = [double]$overlay.OverlayConsumption; freeMb = [double]$overlay.AvailableSpace }
-    }
-    catch {
-        $script:OverlayData = @{ ok = $true; enabled = $false; usedMb = 0; freeMb = 0 }
-    }
-    # Файл подкачки, который работает прямо сейчас: путь и размер в МБ
-    try {
-        $pages = @(Get-CimInstance Win32_PageFileUsage -ErrorAction Stop | ForEach-Object { "$($_.Name)|$($_.AllocatedBaseSize)" })
-        $script:OverlayData.pages = $pages
-    }
-    catch { $script:OverlayData.pages = @() }
+    $worker = [powershell]::Create()
+    [void]$worker.AddScript({
+        $r = @{ Filter = $null; OverlayOk = $false; PagesOk = $false; MacsOk = $false }
+        try {
+            $f = Get-CimInstance -Namespace 'root\standardcimv2\embedded' -ClassName UWF_Filter -OperationTimeoutSec 3 -ErrorAction Stop
+            if ($f) { $r.Filter = [pscustomobject]@{ CurrentEnabled = [bool]$f.CurrentEnabled; NextEnabled = [bool]$f.NextEnabled } }
+        } catch { }
+        try {
+            $o = Get-CimInstance -Namespace 'root\standardcimv2\embedded' -ClassName UWF_Overlay -OperationTimeoutSec 3 -ErrorAction Stop | Select-Object -First 1
+            if ($o) { $r.Overlay = @{ ok = $true; enabled = [bool]$r.Filter.CurrentEnabled; usedMb = [double]$o.OverlayConsumption; freeMb = [double]$o.AvailableSpace }; $r.OverlayOk = $true }
+        } catch { }
+        try { $r.Pages = @(Get-CimInstance Win32_PageFileUsage -OperationTimeoutSec 3 -ErrorAction Stop | ForEach-Object { "$($_.Name)|$($_.AllocatedBaseSize)" }); $r.PagesOk = $true } catch { }
+        try { $r.Macs = @(Get-CimInstance Win32_NetworkAdapter -Filter 'PhysicalAdapter = True AND AdapterTypeID = 0' -OperationTimeoutSec 3 -ErrorAction Stop | Where-Object { $_.MACAddress } | ForEach-Object { $_.MACAddress }); $r.MacsOk = $true } catch { }
+        return $r
+    })
+    try { $script:TelemetryJob = @{ Ps = $worker; Async = $worker.BeginInvoke() } }
+    catch { $worker.Dispose(); $script:OverlayNext = (Get-Date).AddSeconds(10); Write-Log 'Не запущен фоновый сбор телеметрии' }
 }
 
 # Вызывается раз в секунду, пока никто не подключён
@@ -918,7 +940,7 @@ function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
     }
     switch ([string]$Request.action) {
         'status' {
-            $filter = Get-UwfFilter
+            $filter = $script:StatusFilter
             $data = $script:OverlayData
             return @{
                 ok = $true; computer = $env:COMPUTERNAME; version = Get-InstalledVersion; state = $script:State
@@ -934,7 +956,7 @@ function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
                 openingRadmin = [bool]$script:RadminCmd
                 radminError = $script:RadminError
                 radminOpenedAt = $script:RadminOpenedAt
-                supportsRemoteLaunch = [bool]$script:LauncherReport.launchCatalog
+                supportsRemoteLaunch = [bool]($script:LauncherReport.launchCatalog -and $script:LauncherReport.launchWithoutAccount)
                 supportsLaunchCancel = [bool]$script:LauncherReport.supportsLaunchCancel
                 pendingLaunchId = $(if ($script:LaunchGameCmd) { $script:LaunchGameCmd.id } else { [string]$script:LauncherReport.remoteLaunch.id })
                 cancellingLaunch = [bool]$script:CancelLaunchCmd
@@ -947,7 +969,9 @@ function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
                 launcherMinimized = [bool]($script:LauncherReport.launcherMinimized -and ((Get-Date) - $script:LauncherSeen).TotalSeconds -lt 15)
                 minimizeError = $script:MinimizeError
                 session = Get-SessionReport
-                macs = @(Get-WakeMacs)
+                uwfKnown = [bool]$filter
+                telemetryAt = $(if ($script:TelemetryAt) { $script:TelemetryAt.ToString('o') } else { '' })
+                macs = @($script:WakeMacs)
             }
         }
         'stats' {
@@ -985,13 +1009,13 @@ function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
         }
         'launch-options' {
             if (-not (Test-AdminSource $Remote)) { return @{ ok = $false; error = 'Команда разрешена только управляющему ПК.' } }
-            if (-not $script:LauncherReport.launchCatalog -or ((Get-Date) - $script:LauncherSeen).TotalSeconds -ge 15) { return @{ ok = $false; error = 'Обнови лаунчер на кокпите и дождись подключения.' } }
-            return @{ ok = $true; games = @($script:LauncherReport.launchCatalog.games); accounts = @($script:LauncherReport.launchCatalog.accounts) }
+            if (-not $script:LauncherReport.launchWithoutAccount -or -not $script:LauncherReport.launchCatalog -or ((Get-Date) - $script:LauncherSeen).TotalSeconds -ge 15) { return @{ ok = $false; error = 'Обнови лаунчер на кокпите и дождись подключения.' } }
+            return @{ ok = $true; games = @($script:LauncherReport.launchCatalog.games) }
         }
         'launch-game' {
             if (-not (Test-AdminSource $Remote)) { return @{ ok = $false; error = 'Команда разрешена только управляющему ПК.' } }
-            if (-not $script:LauncherReport.launchCatalog -or ((Get-Date) - $script:LauncherSeen).TotalSeconds -ge 15) { return @{ ok = $false; error = 'Обнови лаунчер на кокпите и дождись подключения.' } }
-            $key = [string]$Request.gameId + '|' + [string]$Request.account
+            if (-not $script:LauncherReport.launchWithoutAccount -or -not $script:LauncherReport.launchCatalog -or ((Get-Date) - $script:LauncherSeen).TotalSeconds -ge 15) { return @{ ok = $false; error = 'Обнови лаунчер на кокпите и дождись подключения.' } }
+            $key = [string]$Request.gameId
             $requestId = [string]$Request.requestId
             if ($requestId -notmatch '^[a-zA-Z0-9-]{8,80}$') { return @{ ok = $false; error = 'Некорректный номер запроса.' } }
             if ($script:LaunchGameRequestId -eq $requestId) {
@@ -1002,12 +1026,11 @@ function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
             if ($script:LauncherReport.game -or $script:LauncherReport.paused) { return @{ ok = $false; error = 'На кокпите запущена игра или включена пауза.' } }
             $game = @($script:LauncherReport.launchCatalog.games | Where-Object { $_.id -ceq [string]$Request.gameId }) | Select-Object -First 1
             if (-not $game) { return @{ ok = $false; error = 'Игра не найдена на этом ПК.' } }
-            if ($game.steam -and (-not $Request.account -or @($script:LauncherReport.launchCatalog.accounts | ForEach-Object { if ($_ -is [string]) { $_ } else { $_.id } }) -cnotcontains [string]$Request.account)) { return @{ ok = $false; error = 'Выбери Steam-аккаунт этого ПК.' } }
             if (@($game.notices).Count -gt 0 -and $Request.noticesReviewed -ne $true) { return @{ ok = $false; error = 'Подтверди напоминания перед запуском.' } }
             $script:LaunchGameRequestId = $requestId
             $script:LaunchGameRequestKey = $key
             $script:LaunchGameError = ''
-            $script:LaunchGameCmd = @{ id = [guid]::NewGuid().ToString('N'); gameId = [string]$game.id; account = $(if ($game.steam) { [string]$Request.account } else { '' }); noticesReviewed = [bool]$Request.noticesReviewed; target = [string]$script:LauncherReport.endSessionTarget; expires = [string]([datetime]::UtcNow.AddSeconds(30).Ticks) }
+            $script:LaunchGameCmd = @{ id = [guid]::NewGuid().ToString('N'); gameId = [string]$game.id; noticesReviewed = [bool]$Request.noticesReviewed; target = [string]$script:LauncherReport.endSessionTarget; expires = [string]([datetime]::UtcNow.AddSeconds(30).Ticks) }
             return @{ ok = $true; launchingGame = $true }
         }
         'start-session' {
@@ -1247,7 +1270,7 @@ function Invoke-Request($Request) {
                 Write-Log $(if ($script:MinimizeError) { $script:MinimizeError } else { 'Лаунчер подтвердил сворачивание' })
             }
             elseif ($Request.launcherMinimized) { $script:MinimizeError = '' }
-            $filter = Get-UwfFilter
+            $filter = $script:StatusFilter
             return @{ ok = $true; state = $script:State; message = $script:Message; updateOk = $script:UpdateOk; uwfNow = [bool]($filter -and $filter.CurrentEnabled); version = Get-InstalledVersion; volume = $script:VolumeCmd; endSession = $script:EndSessionCmd; minimizeLauncher = $script:MinimizeCmd
                 startSession = $script:StartSessionCmd
                 cancelLaunch = $script:CancelLaunchCmd
