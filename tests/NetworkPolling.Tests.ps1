@@ -25,7 +25,7 @@ $r=Invoke-NetRequest ([pscustomobject]@{action='status'}) ([Net.IPAddress]::Loop
 Assert ($r.ok -and $r.uwfKnown -and $r.uwfNow -and $r.macs[0] -eq 'AA-BB-CC-DD-EE-FF') 'Fast status used live CIM or lost cached fields'
 'PASS: running collector does not block or duplicate, completed collector applies cache, status reads cached UWF/MAC'
 foreach($file in 'Fleet.ps1','WebPanel.ps1'){
- $ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $root $file),[ref]$null,[ref]$null)
+ $ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $root 'CockpitNetwork.ps1'),[ref]$null,[ref]$null)
  $assign=$ast.Find({param($n)$n -is [Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -eq '$script:QueryScript'},$true)
  $query=[scriptblock]::Create($assign.Right.Expression.ScriptBlock.Extent.Text.TrimStart('{').TrimEnd('}'))
  $listener=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0);$listener.Start();$port=$listener.LocalEndpoint.Port
@@ -43,7 +43,7 @@ foreach($file in 'Fleet.ps1','WebPanel.ps1'){
 }
 'PASS: desktop/web TCP pollers read real loopback response and expose connection refusal'
 foreach($file in 'Fleet.ps1','WebPanel.ps1'){
- $ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $root $file),[ref]$null,[ref]$null)
+ $ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $root 'CockpitNetwork.ps1'),[ref]$null,[ref]$null)
  $assign=$ast.Find({param($n)$n -is [Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -eq '$script:QueryScript'},$true)
  $query=[scriptblock]::Create($assign.Right.Expression.ScriptBlock.Extent.Text.TrimStart('{').TrimEnd('}'))
  foreach($reported in 'simrace-unresolved.invalid','SIMRACE-OTHER','CONTROL-SAME'){
@@ -65,7 +65,8 @@ foreach($file in 'Fleet.ps1','WebPanel.ps1'){
    if($reported -eq 'CONTROL-SAME'){
     '{"profiles":[{"adminComputer":"SIMRACE-14","computers":14,"addresses":{"simrace-unresolved.invalid":"127.0.0.1"}}]}'|Set-Content $mapFile
     if($file -eq 'WebPanel.ps1'){
-     $fn=$ast.Find({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Invoke-CockpitCommand'},$true)
+     $webAst=[Management.Automation.Language.Parser]::ParseFile((Join-Path $root 'WebPanel.ps1'),[ref]$null,[ref]$null)
+     $fn=$webAst.Find({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Invoke-CockpitCommand'},$true)
      . ([scriptblock]::Create($fn.Extent.Text))
      $script:QueryScript=$query;$script:AgentPort=$port;$script:AddressFile=$null;$script:NetworkProfileFile=$mapFile;$script:AdminComputer='SIMRACE-14';$script:NetworkClubCount=14
      $api=Invoke-CockpitCommand @('simrace-unresolved.invalid') $line
@@ -88,7 +89,7 @@ foreach($file in 'Fleet.ps1','WebPanel.ps1'){
 }
 'PASS: both panels use verified IP fallback without DNS and refuse commands to another computer at stale IP'
 foreach($file in 'Fleet.ps1','WebPanel.ps1'){
- $ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $root $file),[ref]$null,[ref]$null)
+ $ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $root 'CockpitNetwork.ps1'),[ref]$null,[ref]$null)
  $assign=$ast.Find({param($n)$n -is [Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -eq '$script:QueryScript'},$true)
  $query=[scriptblock]::Create($assign.Right.Expression.ScriptBlock.Extent.Text.TrimStart('{').TrimEnd('}'))
  foreach($dropAck in $false,$true){

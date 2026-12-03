@@ -19,7 +19,7 @@ function Update-Network{}
 function Update-WaitingUpdate{}
 $ip=[Net.IPAddress]::Loopback;$script:State='idle';$script:LauncherSeen=Get-Date
 $game=[pscustomobject]@{id='acc';name='ACC';steam=$true;notices=@('Wheel')}
-$script:LauncherReport=[pscustomobject]@{launchWithoutAccount=$true;launchCatalog=@{games=@($game);accounts=@('club-a','club-b')};endSessionTarget='';game='';paused=$false}
+$script:LauncherReport=[pscustomobject]@{steamLaunchPolicy=2;launchWithoutAccount=$true;launchCatalog=@{games=@($game);accounts=@('club-a','club-b')};endSessionTarget='';game='';paused=$false}
 $c=[pscustomobject]@{action='launch-game';gameId='acc';account='club-b';noticesReviewed=$true;requestId='request-0001'}
 Assert (-not (Invoke-NetRequest $c $ip).ok) 'Unauthorized launch'
 Assert (-not (Invoke-NetRequest ([pscustomobject]@{action='launch-options'}) $ip).ok) 'Catalog leaked'
@@ -37,7 +37,7 @@ $id=$script:LaunchGameCmd.id
 Assert (-not $script:LaunchGameCmd.ContainsKey('account') -and (Get-BusyReason) -eq 'запускается игра') 'Account lost'
 Assert ((Invoke-NetRequest $c $ip).duplicate -and $script:LaunchGameCmd.id -eq $id) 'Retry duplicated launch'
 Assert (-not (Invoke-NetRequest ([pscustomobject]@{action='reboot'}) $ip).ok) 'Reboot while queued'
-$report=[pscustomobject]@{action='status';launchGameAck='wrong';session=$false;launchWithoutAccount=$true;launchCatalog=$script:LauncherReport.launchCatalog;endSessionTarget='';game='';paused=$false}
+$report=[pscustomobject]@{action='status';launchGameAck='wrong';session=$false;steamLaunchPolicy=2;launchWithoutAccount=$true;launchCatalog=$script:LauncherReport.launchCatalog;endSessionTarget='';game='';paused=$false}
 Assert ((Invoke-Request $report).launchGame.id -eq $id) 'Wrong ack cleared command'
 $report.launchGameAck=$id;$report|Add-Member NoteProperty launchGameError ''
 Assert (-not (Invoke-Request $report).launchGame) 'Ack not cleared'
@@ -61,7 +61,7 @@ try{
  $script:LaunchGameAck='';$script:Session=$null;$script:TimerState='idle';$script:Starts=0;$script:SessionStarts=0
  $cmd=[pscustomobject]@{id='live-1';gameId='acc';account='club-b';noticesReviewed=$true;target='';expires=[string][datetime]::UtcNow.AddSeconds(30).Ticks}
  Update-RemoteGameLaunch $cmd
- Assert ($script:Starts -eq 1 -and -not $script:StartedApp.Account -and -not $script:Choose -and $script:SessionStarts -eq 1) "Launch failed: $script:LaunchGameError"
+ Assert ($script:Starts -eq 1 -and $script:StartedApp.Account -eq 'default' -and -not $script:Choose -and $script:SessionStarts -eq 1) "Launch failed: $script:LaunchGameError"
  Assert ($script:Tiles[0].Tag.Account -eq 'default') 'Saved account changed'
  Update-RemoteGameLaunch $cmd;Assert ($script:Starts -eq 1) 'Poll relaunched game'
  $script:Session.Stage='waiting-login';Assert ((Get-RemoteLaunchStatus).state -eq 'waiting-account') 'Waiting state lost'
@@ -69,10 +69,10 @@ try{
  $script:Session=$null;Assert ((Get-RemoteLaunchStatus).state -eq 'finished') 'Finished state lost'
  $cmd.id='busy2';$script:Session=@{Stage='running'};Update-RemoteGameLaunch $cmd;Assert ($script:LaunchGameError -and $script:Starts -eq 1) 'Late busy conflict ignored'
  $cmd.id='bad-notice';$cmd.account='club-b';$cmd.noticesReviewed=$false;Update-RemoteGameLaunch $cmd;Assert ($script:LaunchGameError -and $script:Starts -eq 1) 'Notice not revalidated'
- $round=@{launchWithoutAccount=$true;launchCatalog=(Get-RemoteLaunchCatalog)}|ConvertTo-Json -Depth 7 -Compress|ConvertFrom-Json
+ $round=@{steamLaunchPolicy=2;launchWithoutAccount=$true;launchCatalog=(Get-RemoteLaunchCatalog)}|ConvertTo-Json -Depth 7 -Compress|ConvertFrom-Json
  Assert ($round.launchCatalog.games[0].notices[0] -and -not $round.launchCatalog.PSObject.Properties['accounts']) 'JSON nesting lost'
 }finally{Remove-Item $script:SteamRoot -Recurse -Force}
-'PASS: game-only catalog, current Steam login, session start, duplicate delivery, statuses, late validation, JSON depth'
+'PASS: game-only catalog, shared launch entry, session start, duplicate delivery, statuses, late validation, JSON depth'
 Import-Functions 'WebPanel.ps1' @('Invoke-Api')
 function Test-Token($r){$script:Authenticated}
 function Read-Body($r){$r.Body}
@@ -82,7 +82,7 @@ function Invoke-CockpitCommand($names,$line,$lines){
  @{$names[0]=(Invoke-NetRequest $script:LastWebCommand ([Net.IPAddress]::Loopback))}
 }
 $script:Names=@('SIMRACE-1');$script:Allowed=$true;$script:LaunchGameCmd=$null;$script:LauncherSeen=Get-Date
-$script:LauncherReport=[pscustomobject]@{launchWithoutAccount=$true;launchCatalog=@{games=@($game);accounts=@('club-a','club-b')};endSessionTarget='';game='';paused=$false}
+$script:LauncherReport=[pscustomobject]@{steamLaunchPolicy=2;launchWithoutAccount=$true;launchCatalog=@{games=@($game);accounts=@('club-a','club-b')};endSessionTarget='';game='';paused=$false}
 $req=[pscustomobject]@{HttpMethod='POST';Headers=@{'X-Simrace'='1'};RemoteEndPoint=@{Address=[Net.IPAddress]::Loopback};Body=@{name='SIMRACE-1';gameId='acc';account='club-b';requestId='web-test-0001';noticesReviewed=$true}}
 $ctx=@{Request=$req}
 Assert ((Invoke-Api $ctx '/api/launch-options').Code -eq 401) 'Web accounts leaked without login'
@@ -137,7 +137,7 @@ $script:UtilityFails=$true
 Update-RemoteRadmin ([pscustomobject]@{id='failure-radmin';expires=[string][datetime]::UtcNow.AddSeconds(30).Ticks})
 Assert ($script:RadminError -eq 'Radmin missing') 'Radmin launch failure hidden'
 'PASS: Radmin source auth, fixed utility command, duplicate suppression, conflict, game preserved, ack and launch error'
-$script:LauncherReport=[pscustomobject]@{launchWithoutAccount=$true;launchCatalog=@{games=@($game)};supportsLaunchCancel=$true;game='';paused=$false;endSessionTarget='';remoteLaunch=$null}
+$script:LauncherReport=[pscustomobject]@{steamLaunchPolicy=2;launchWithoutAccount=$true;launchCatalog=@{games=@($game)};supportsLaunchCancel=$true;game='';paused=$false;endSessionTarget='';remoteLaunch=$null}
 $script:LaunchGameCmd=$null;$script:RadminCmd=$null;$script:LauncherSeen=Get-Date
 $c.requestId='without-account-test';$c.account='ignored-foreign-account'
 Assert ((Invoke-NetRequest $c $ip).ok -and -not $script:LaunchGameCmd.ContainsKey('account')) 'Launch without account failed or payload still contains account'

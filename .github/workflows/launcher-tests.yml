@@ -1,0 +1,37 @@
+name: Launcher regression checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  windows-powershell:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      SIMRACE_TEST_PIN: '1122'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Windows PowerShell 5.1 and real WPF XAML
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($test in Get-ChildItem tests -Filter '*.Tests.ps1') {
+            & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File $test.FullName
+            if ($LASTEXITCODE -ne 0) { throw "Failed: $($test.Name)" }
+          }
+  web-panel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install test-only DOM dependency
+        run: npm install --prefix "$RUNNER_TEMP/simrace-dom" --ignore-scripts --no-audit --no-fund linkedom@0.18.12
+      - name: Web panel events and refusal paths
+        run: LINKEDOM_PATH="$RUNNER_TEMP/simrace-dom/node_modules/linkedom/worker.js" node tests/web-panel.mjs

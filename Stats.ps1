@@ -15,42 +15,10 @@ $script:AdminComputer = $(if ($script:Club -and $script:Club.adminComputer) { [s
 $script:Names = @(1..$(if ($script:Club -and $script:Club.computers) { [int]$script:Club.computers } else { 14 }) | ForEach-Object { "SIMRACE-$_" })
 
 # Опрос в фоне: подключается ко всем кокпитам сразу
-$script:QueryScript = {
-    param($Names, $Port, $Line)
-    $encoding = New-Object System.Text.UTF8Encoding($false)
-    $items = foreach ($name in $Names) {
-        $client = New-Object System.Net.Sockets.TcpClient
-        $task = $null
-        try { $task = $client.ConnectAsync($name, $Port) } catch { }
-        [pscustomobject]@{ Name = $name; Client = $client; Task = $task }
-    }
-    $deadline = (Get-Date).AddMilliseconds(2500)
-    foreach ($item in $items) {
-        if (-not $item.Task) { continue }
-        $left = [int][Math]::Max(0, ($deadline - (Get-Date)).TotalMilliseconds)
-        try { [void]$item.Task.Wait($left) } catch { }
-    }
-    $results = @{}
-    foreach ($item in $items) {
-        $answer = $null
-        if ($item.Task -and $item.Task.Status -eq 'RanToCompletion' -and $item.Client.Connected) {
-            try {
-                $stream = $item.Client.GetStream()
-                $stream.ReadTimeout = 8000
-                $stream.WriteTimeout = 3000
-                $writer = New-Object System.IO.StreamWriter($stream, $encoding, 4096, $true)
-                $writer.AutoFlush = $true
-                $writer.WriteLine($Line)
-                $reader = New-Object System.IO.StreamReader($stream, $encoding, $false, 65536, $true)
-                $answer = $reader.ReadLine()
-            }
-            catch { }
-        }
-        $item.Client.Close()
-        $results[$item.Name] = $answer
-    }
-    @{ Results = $results }
-}
+$script:AddressFile = $(if (Test-Path 'Z:\') { 'Z:\SIMRACE\fleet-addresses.json' } else { Join-Path $env:ProgramData 'SIMRACE\fleet-addresses.json' })
+$script:NetworkProfileFile = Join-Path $PSScriptRoot 'cockpit-networks.json'
+$script:NetworkClubCount = $(if ($script:Club.computers) { [int]$script:Club.computers } else { 14 })
+. (Join-Path $PSScriptRoot 'CockpitNetwork.ps1')
 
 [xml]$xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -225,7 +193,7 @@ function Show-Stats {
 function Start-Load {
     if ($script:Running) { return }
     $ps = [powershell]::Create()
-    [void]$ps.AddScript($script:QueryScript).AddArgument($script:Names).AddArgument($script:Port).AddArgument('{"action":"stats","days":31}')
+    [void]$ps.AddScript($script:QueryScript).AddArgument($script:Names).AddArgument($script:Port).AddArgument('{"action":"stats","days":31}').AddArgument('').AddArgument(@{}).AddArgument($script:AddressFile).AddArgument($script:NetworkProfileFile).AddArgument($script:AdminComputer).AddArgument($script:NetworkClubCount)
     $script:Running = @{ Ps = $ps; Async = $ps.BeginInvoke() }
     $BtnRefresh.IsEnabled = $false
     $TxtSummary.Text = 'Собираю статистику с кокпитов...'

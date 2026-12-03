@@ -30,6 +30,10 @@ $script:ForceUpdate = $false
 $script:WaitAction = 'update'
 $script:WaitTitles = @{ update = 'Обновление'; lock = 'Блокировка'; unlock = 'Разблокировка'; reboot = 'Перезагрузка'; shutdown = 'Выключение' }
 $script:LauncherReport = $null      # последний отчёт лаунчера: игра, сеанс, громкость
+$script:CloseGameCmd = $null
+$script:CloseGameError = ''
+$script:CloseGameLastTarget = ''
+$script:VolumeError = ''
 $script:VolumeCmd = $null           # громкость с управляющего компьютера: лаунчер заберёт её при следующем опросе
 $script:EndSessionCmd = $null       # команда для текущего сеанса, пока лаунчер не подтвердит закрытие
 $script:StartSessionCmd = $null
@@ -208,7 +212,7 @@ function Get-Pending {
 
 # ---------- UWF и перезагрузка ----------
 
-function Get-UwfFilter { return (Get-CimInstance -Namespace 'root\standardcimv2\embedded' -ClassName UWF_Filter -ErrorAction SilentlyContinue) }
+function Get-UwfFilter { return (Get-CimInstance -Namespace 'root\standardcimv2\embedded' -ClassName UWF_Filter -OperationTimeoutSec 3 -ErrorAction SilentlyContinue) }
 
 # ---------- Файл подкачки на диске Z: ----------
 
@@ -218,7 +222,7 @@ $script:MemoryKey = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memo
 
 # Защищён ли диск после следующей загрузки
 function Test-NextProtected([string]$Letter) {
-    return [bool](Get-CimInstance -Namespace 'root\standardcimv2\embedded' -ClassName UWF_Volume -ErrorAction SilentlyContinue |
+    return [bool](Get-CimInstance -Namespace 'root\standardcimv2\embedded' -ClassName UWF_Volume -OperationTimeoutSec 3 -ErrorAction SilentlyContinue |
         Where-Object { -not $_.CurrentSession -and $_.DriveLetter -eq $Letter -and $_.Protected })
 }
 
@@ -367,6 +371,10 @@ function Update-OverlayCache {
 
 # Вызывается раз в секунду, пока никто не подключён
 function Update-AgentState {
+    if ($script:CloseGameCmd -and [datetime]::UtcNow.Ticks -ge [long]$script:CloseGameCmd.expires) {
+        $script:CloseGameCmd = $null
+        $script:CloseGameError = 'Лаунчер не подтвердил закрытие игры.'
+    }
     if ($script:RestartSelf) {
         # Ответ на последнюю команду уже отправлен: выходим, через полминуты задание запустит новую версию
         try { if ($script:Listener) { $script:Listener.Stop() } } catch { }
@@ -464,11 +472,12 @@ function Request-LauncherRestart {
 # Чем занят кокпит. Пустая строка: свободен.
 # Ограничитель один: сеанс в лаунчере. Сеанс завершён — можно обновлять.
 function Get-BusyReason {
+    if ($script:CloseGameCmd) { return 'закрывается игра' }
     if ($script:CancelLaunchCmd) { return 'отменяется запуск игры' }
     if ($script:LaunchGameCmd) { return 'запускается игра' }
     if ($script:StartSessionCmd) { return 'начинается сеанс' }
     if ($script:EndSessionCmd) { return 'завершается сеанс' }
-    if ($script:LauncherBusy -and ((Get-Date) - $script:LauncherSeen).TotalSeconds -lt 15) { return 'идёт сеанс' }
+    if ($script:LauncherBusy) { return $(if (((Get-Date) - $script:LauncherSeen).TotalSeconds -lt 15) { 'идёт сеанс' } else { 'нет свежего подтверждения завершения сеанса' }) }
     return ''
 }
 
@@ -577,9 +586,32 @@ function Update-WaitingUpdate {
     Start-Update
 }
 
+function Read-AgentLine($Stream, [int]$MaxBytes = 65536, [int]$TimeoutMs = 3000) {
+    $buffer = New-Object byte[] 4096
+    $bytes = [IO.MemoryStream]::new()
+    $deadline = (Get-Date).AddMilliseconds($TimeoutMs)
+    try {
+        while ($true) {
+            $read = $Stream.ReadAsync($buffer,0,$buffer.Length)
+            $left = [int][math]::Max(0,($deadline - (Get-Date)).TotalMilliseconds)
+            if (-not $read.Wait($left)) { throw 'Истекло время чтения команды.' }
+            $count = $read.Result
+            if (-not $count) { return [Text.Encoding]::UTF8.GetString($bytes.ToArray()).TrimEnd([char]13) }
+            $end = [Array]::IndexOf($buffer,[byte]10,0,$count)
+            $take = $(if ($end -ge 0) { $end } else { $count })
+            if ($bytes.Length + $take -gt $MaxBytes) { throw 'Слишком большая команда.' }
+            $bytes.Write($buffer,0,$take)
+            if ($end -ge 0) { return [Text.Encoding]::UTF8.GetString($bytes.ToArray()).TrimEnd([char]13) }
+        }
+    }
+    finally { $bytes.Dispose() }
+}
+
 function Update-Network {
     if (-not $script:Listener) { return }
-    while ($script:Listener.Pending()) {
+    $budget = [Diagnostics.Stopwatch]::StartNew(); $handled = 0
+    while ($handled -lt 16 -and $budget.ElapsedMilliseconds -lt 2000 -and $script:Listener.Pending()) {
+        $handled++
         $client = $script:Listener.AcceptTcpClient()
         try {
             $client.ReceiveTimeout = 3000
@@ -588,7 +620,7 @@ function Update-Network {
             $reader = New-Object System.IO.StreamReader($stream, $script:Utf8, $false, 4096, $true)
             $writer = New-Object System.IO.StreamWriter($stream, $script:Utf8, 4096, $true)
             $writer.AutoFlush = $true
-            $line = $reader.ReadLine()
+            $line = Read-AgentLine $stream 8192 3000
             $response = $null
             $remote = $client.Client.RemoteEndPoint.Address
             try { $response = Invoke-NetRequest ($line | ConvertFrom-Json) $remote }
@@ -604,6 +636,13 @@ function Update-Network {
 # У него может быть несколько адресов (локальная сеть, Radmin VPN), поэтому проверяем двумя способами:
 # адреса по имени управляющего компьютера и имя компьютера по адресу, с которого пришла команда.
 # Что сейчас на кокпите по словам лаунчера: игра, начало сеанса, длительность, громкость
+function Get-ReportPercent($Value) {
+    if ($null -eq $Value -or $Value -is [bool]) { return $null }
+    $number = 0.0
+    if (-not [double]::TryParse([string]$Value, [Globalization.NumberStyles]::Float, [cultureinfo]::InvariantCulture, [ref]$number) -or [double]::IsNaN($number) -or [double]::IsInfinity($number)) { return $null }
+    return [int][math]::Round([math]::Max(0,[math]::Min(100,$number)))
+}
+
 function Get-SessionReport {
     $report = $script:LauncherReport
     if (-not $report -or ((Get-Date) - $script:LauncherSeen).TotalSeconds -ge 15) { return $null }
@@ -613,7 +652,7 @@ function Get-SessionReport {
     return @{
         active = [bool]$report.session; paused = [bool]$report.paused; game = [string]$report.game
         start = [string]$report.start; elapsed = [int]$elapsed
-        system = $report.volSystem; gameVolume = $report.volGame; mumble = $report.volMumble
+        system = Get-ReportPercent $report.volSystem; gameVolume = Get-ReportPercent $report.volGame; mumble = Get-ReportPercent $report.volMumble
         net = [string]$report.net; internet = $report.internet; vpn = [string]$report.vpn; base = $report.base
     }
 }
@@ -942,6 +981,7 @@ function Test-AdminSource([System.Net.IPAddress]$Remote) {
 }
 
 function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
+    if ($script:CloseGameCmd -and $Request.action -in 'update','lock','unlock','reboot','shutdown','steam-games','start-session','end-session','launch-game','open-radmin') { return @{ ok = $false; error = 'Дождись закрытия игры.' } }
     if ($script:CancelLaunchCmd -and $Request.action -in 'update', 'lock', 'unlock', 'reboot', 'shutdown', 'steam-games', 'start-session', 'end-session', 'minimize-launcher', 'launch-game', 'open-radmin') { return @{ ok = $false; error = 'Дождись отмены запуска игры.' } }
     if ($script:RadminCmd -and $Request.action -in 'update', 'lock', 'unlock', 'reboot', 'shutdown', 'steam-games', 'start-session', 'end-session', 'minimize-launcher', 'launch-game') { return @{ ok = $false; error = 'Дождись открытия Radmin VPN.' } }
     if ($script:LaunchGameCmd -and $Request.action -in 'update', 'lock', 'unlock', 'reboot', 'shutdown', 'steam-games', 'start-session', 'end-session', 'minimize-launcher') { return @{ ok = $false; error = 'Дождись подтверждения запуска игры.' } }
@@ -959,6 +999,14 @@ function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
                 uwfNow = [bool]($filter -and $filter.CurrentEnabled); uwfNext = [bool]($filter -and $filter.NextEnabled)
                 usedMb = $data.usedMb; freeMb = $data.freeMb; pages = @($data.pages); busy = Get-BusyReason
                 pending = $(if ($script:State -eq 'waiting-idle') { $script:WaitAction } else { '' })
+                closingGame = [bool]$script:CloseGameCmd
+                closeGameError = $script:CloseGameError
+                closeGameTarget = $script:CloseGameLastTarget
+                gameRunning = [bool]$script:LauncherReport.gameRunning
+                supportsGameClose = [bool]$script:LauncherReport.supportsGameClose
+                gameTarget = [string]$script:LauncherReport.gameTarget
+                volumePending = [bool]$script:VolumeCmd
+                volumeError = $script:VolumeError
                 endingSession = [bool]$script:EndSessionCmd
                 startingSession = [bool]$script:StartSessionCmd
                 startSessionError = $script:StartSessionError
@@ -966,7 +1014,7 @@ function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
                 openingRadmin = [bool]$script:RadminCmd
                 radminError = $script:RadminError
                 radminOpenedAt = $script:RadminOpenedAt
-                supportsRemoteLaunch = [bool]($script:LauncherReport.launchCatalog -and $script:LauncherReport.launchWithoutAccount)
+                supportsRemoteLaunch = [bool]($script:LauncherReport.launchCatalog -and $script:LauncherReport.launchWithoutAccount -and [int]$script:LauncherReport.steamLaunchPolicy -ge 2)
                 supportsLaunchCancel = [bool]$script:LauncherReport.supportsLaunchCancel
                 pendingLaunchId = $(if ($script:LaunchGameCmd) { $script:LaunchGameCmd.id } else { [string]$script:LauncherReport.remoteLaunch.id })
                 cancellingLaunch = [bool]$script:CancelLaunchCmd
@@ -988,6 +1036,23 @@ function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
             # Записи за последние дни, не больше 31
             $days = [math]::Max(1, [math]::Min(31, [int]$(if ($Request.days) { $Request.days } else { 31 })))
             return @{ ok = $true; computer = $env:COMPUTERNAME; records = @(Get-StatLines $days) }
+        }
+        'close-game' {
+            if (-not (Test-AdminSource $Remote)) { return @{ ok = $false; error = 'Команда разрешена только управляющему ПК.' } }
+            if (-not $script:LauncherReport.supportsGameClose -or ((Get-Date) - $script:LauncherSeen).TotalSeconds -ge 15) { return @{ ok = $false; error = 'Обнови лаунчер на кокпите и дождись подключения.' } }
+            $target = [string]$Request.target
+            if (-not $target) { return @{ ok = $false; error = 'Не указана закрываемая игра.' } }
+            if ($script:CloseGameCmd) {
+                if ($script:CloseGameCmd.target -cne $target) { return @{ ok = $false; error = 'Закрывается другая игра.' } }
+                return @{ ok = $true; closingGame = $true }
+            }
+            if ($script:CancelLaunchCmd -or $script:LaunchGameCmd -or $script:RadminCmd -or $script:StartSessionCmd -or $script:EndSessionCmd -or $script:SteamJob -or $script:State -ne 'idle') { return @{ ok = $false; error = 'Кокпит выполняет другую команду.' } }
+            if ($target -cne [string]$script:LauncherReport.gameTarget) { return @{ ok = $false; error = 'Игра уже изменилась. Обнови список и повтори команду.' } }
+            if (-not $script:LauncherReport.gameRunning) { return @{ ok = $false; error = 'Игра ещё не запущена. Используй отмену запуска.' } }
+            $script:CloseGameLastTarget = $target
+            $script:CloseGameError = ''
+            $script:CloseGameCmd = @{ id = [guid]::NewGuid().ToString('N'); target = $target; expires = [string][datetime]::UtcNow.AddSeconds(30).Ticks }
+            return @{ ok = $true; closingGame = $true }
         }
         'cancel-launch' {
             if (-not (Test-AdminSource $Remote)) { return @{ ok = $false; error = 'Команда разрешена только управляющему ПК.' } }
@@ -1019,12 +1084,12 @@ function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
         }
         'launch-options' {
             if (-not (Test-AdminSource $Remote)) { return @{ ok = $false; error = 'Команда разрешена только управляющему ПК.' } }
-            if (-not $script:LauncherReport.launchWithoutAccount -or -not $script:LauncherReport.launchCatalog -or ((Get-Date) - $script:LauncherSeen).TotalSeconds -ge 15) { return @{ ok = $false; error = 'Обнови лаунчер на кокпите и дождись подключения.' } }
+            if ([int]$script:LauncherReport.steamLaunchPolicy -lt 2 -or -not $script:LauncherReport.launchWithoutAccount -or -not $script:LauncherReport.launchCatalog -or ((Get-Date) - $script:LauncherSeen).TotalSeconds -ge 15) { return @{ ok = $false; error = 'Обнови лаунчер на кокпите и дождись подключения.' } }
             return @{ ok = $true; games = @($script:LauncherReport.launchCatalog.games) }
         }
         'launch-game' {
             if (-not (Test-AdminSource $Remote)) { return @{ ok = $false; error = 'Команда разрешена только управляющему ПК.' } }
-            if (-not $script:LauncherReport.launchWithoutAccount -or -not $script:LauncherReport.launchCatalog -or ((Get-Date) - $script:LauncherSeen).TotalSeconds -ge 15) { return @{ ok = $false; error = 'Обнови лаунчер на кокпите и дождись подключения.' } }
+            if ([int]$script:LauncherReport.steamLaunchPolicy -lt 2 -or -not $script:LauncherReport.launchWithoutAccount -or -not $script:LauncherReport.launchCatalog -or ((Get-Date) - $script:LauncherSeen).TotalSeconds -ge 15) { return @{ ok = $false; error = 'Обнови лаунчер на кокпите и дождись подключения.' } }
             $key = [string]$Request.gameId
             $requestId = [string]$Request.requestId
             if ($requestId -notmatch '^[a-zA-Z0-9-]{8,80}$') { return @{ ok = $false; error = 'Некорректный номер запроса.' } }
@@ -1146,6 +1211,7 @@ function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
                 $value = $Request.$name
                 if ($null -ne $value -and "$value" -ne '') { $levels[$name] = [math]::Max(0, [math]::Min(100, [int]$value)) }
             }
+            $script:VolumeError = ''
             $script:VolumeCmd = @{ id = [guid]::NewGuid().ToString('N'); system = $levels['system']; game = $levels['game']; mumble = $levels['mumble'] }
             Write-Log "Громкость с $Remote`: система $($levels['system']), игра $($levels['game']), Mumble $($levels['mumble'])"
             return @{ ok = $true }
@@ -1177,6 +1243,7 @@ function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
             return @{ ok = $true; state = $script:State }
         }
         'update' {
+            if (-not (Test-AdminSource $Remote)) { return @{ ok = $false; error = 'Команда разрешена только управляющему ПК.' } }
             if ($script:SteamJob) { return @{ ok = $false; error = 'Идёт обновление игр Steam.' } }
             if ($script:State -eq 'waiting-idle' -and $script:WaitAction -ne 'update') {
                 return @{ ok = $false; error = "Кокпит ждёт другую команду: $($script:WaitAction)" }
@@ -1231,6 +1298,7 @@ function Test-Token($Request) {
 }
 
 function Invoke-Request($Request) {
+    if ($script:CloseGameCmd -and $Request.action -in 'update','uwf','decide','reboot','shutdown') { throw 'Дождись закрытия игры.' }
     if ($script:CancelLaunchCmd -and $Request.action -in 'update', 'uwf', 'decide', 'reboot', 'shutdown') { throw 'Дождись отмены запуска игры.' }
     if ($script:RadminCmd -and $Request.action -in 'update', 'uwf', 'decide', 'reboot', 'shutdown') { throw 'Дождись открытия Radmin VPN.' }
     if ($script:LaunchGameCmd -and $Request.action -in 'update', 'uwf', 'decide', 'reboot', 'shutdown') { throw 'Дождись подтверждения запуска игры.' }
@@ -1249,7 +1317,14 @@ function Invoke-Request($Request) {
                 $script:LauncherReport = $Request
             }
             # Лаунчер применил громкость: больше её не передаём
-            if ($script:VolumeCmd -and [string]$Request.volAck -eq $script:VolumeCmd.id) { $script:VolumeCmd = $null }
+            if ($script:VolumeCmd -and [string]$Request.volAck -eq $script:VolumeCmd.id) {
+                $script:VolumeError = [string]$Request.volError
+                $script:VolumeCmd = $null
+            }
+            if ($script:CloseGameCmd -and [string]$Request.closeGameAck -eq $script:CloseGameCmd.id) {
+                $script:CloseGameError = [string]$Request.closeGameError
+                $script:CloseGameCmd = $null
+            }
             if ($script:EndSessionCmd -and [string]$Request.endSessionAck -eq $script:EndSessionCmd.id) {
                 Complete-EndSession ([string]$Request.endSessionError)
             }
@@ -1283,6 +1358,7 @@ function Invoke-Request($Request) {
             $filter = $script:StatusFilter
             return @{ ok = $true; state = $script:State; message = $script:Message; updateOk = $script:UpdateOk; uwfNow = [bool]($filter -and $filter.CurrentEnabled); version = Get-InstalledVersion; volume = $script:VolumeCmd; endSession = $script:EndSessionCmd; minimizeLauncher = $script:MinimizeCmd
                 startSession = $script:StartSessionCmd
+                closeGame = $script:CloseGameCmd
                 cancelLaunch = $script:CancelLaunchCmd
                 launchGame = $script:LaunchGameCmd
                 openRadmin = $script:RadminCmd
@@ -1494,15 +1570,16 @@ while ($true) {
         $reader = New-Object System.IO.StreamReader($server, $encoding, $false, 4096, $true)
         $writer = New-Object System.IO.StreamWriter($server, $encoding, 4096, $true)
         $writer.AutoFlush = $true
-        $line = $reader.ReadLineAsync()
+        $line = Read-AgentLine $server 65536 3000
         $response = $null
-        if ($line.Wait(3000) -and $line.Result) {
-            try { $response = Invoke-Request ($line.Result | ConvertFrom-Json) }
+        if ($line) {
+            try { $response = Invoke-Request ($line | ConvertFrom-Json) }
             catch { $response = @{ ok = $false; error = $_.Exception.Message } }
         }
         if ($response) {
-            $writer.WriteLine(($response | ConvertTo-Json -Depth 8 -Compress))
-            $server.WaitForPipeDrain()
+            if (-not $writer.WriteLineAsync(($response | ConvertTo-Json -Depth 8 -Compress)).Wait(3000)) { throw 'Истекло время записи ответа.' }
+            # Do not let a local client which never reads its reply hold the service indefinitely.
+            # The next client is accepted after this connection is disposed.
         }
     }
     catch {

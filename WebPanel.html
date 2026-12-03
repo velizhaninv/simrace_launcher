@@ -160,15 +160,28 @@ let state = { rows: {}, latest: '', wake: [] };
 const selected = new Set();
 let busy = false;
 let statusHold = 0;
+let lastRefresh = 0, refreshing = false, connectionFailed = false;
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 async function api(path, body) {
   const options = body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Simrace': '1' }, body: JSON.stringify(body) };
-  const response = await fetch(path, options);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  options.signal = controller.signal;
+  let response, data;
+  try {
+    response = await fetch(path, options);
+    data = await response.json();
+  } finally { clearTimeout(timer); }
+  if (!response.ok) {
+    if (response.status === 401 && path !== '/api/login') showLogin();
+    throw new Error(data?.error || 'Ошибка сервера: HTTP ' + response.status);
+  }
+  if (!data || data.ok !== true) throw new Error(data?.error || 'Некорректный ответ сервера');
   if (response.status === 401 && path !== '/api/login') { showLogin(); throw new Error('Нужен вход'); }
-  return response.json();
+  return data;
 }
 
 function setStatus(text, hold) { $('status').textContent = text; statusHold = hold ? Date.now() + hold : 0; }
@@ -193,7 +206,7 @@ function gb(mb) { return (mb / 1024).toFixed(mb >= 10240 ? 0 : 1).replace('.', '
 function render() {
   const rows = [];
   for (const name of NAMES) {
-    if (GROUPS[name]) rows.push(`<tr class="group"><td colspan="10">${GROUPS[name]}</td></tr>`);
+    if (GROUPS[name]) rows.push(`<tr class="group"><td colspan="10">${esc(GROUPS[name])}</td></tr>`);
     const d = state.rows[name];
     const checked = selected.has(name) ? 'checked' : '';
     if (!d || !d.ok) {
@@ -233,6 +246,8 @@ function render() {
     if (d.launcherMinimizing) { now = 'сворачивается лаунчер'; nowColor = 'var(--amber)'; }
     else if (d.minimizeError) { now = d.minimizeError; nowColor = '#ff6a55'; }
     else if (d.launcherMinimized) { now = now === 'свободен' ? 'лаунчер свёрнут' : `${now} · лаунчер свёрнут`; }
+    if (d.volumeError) { now = d.volumeError; nowColor = '#ff6a55'; }
+    else if (d.volumePending) { now = 'применяется громкость'; nowColor = 'var(--amber)'; }
     if (d.endingSession) { now = 'завершается сеанс'; nowColor = 'var(--amber)'; }
     else if (d.startingSession) { now = 'начинается сеанс'; nowColor = 'var(--amber)'; }
     else if (d.startSessionError) { now = d.startSessionError; nowColor = '#ff6a55'; }
@@ -244,6 +259,8 @@ function render() {
     else if (d.remoteLaunch && d.remoteLaunch.state !== 'finished' && (!game || d.remoteLaunch.state === 'running')) { now = `${d.remoteLaunch.message}${d.remoteLaunch.game ? ' · ' + d.remoteLaunch.game : ''}`; nowColor = d.remoteLaunch.state === 'error' ? '#ff6a55' : d.remoteLaunch.state === 'running' ? '#fff' : 'var(--amber)'; }
     if (d.cancellingLaunch) { now = 'отменяется запуск игры'; nowColor = 'var(--amber)'; }
     else if (d.cancelLaunchError && d.cancelLaunchTargetId === d.pendingLaunchId) { now = d.cancelLaunchError; nowColor = '#ff6a55'; }
+    if (d.closingGame) { now = 'закрывается игра'; nowColor = 'var(--amber)'; }
+    else if (d.closeGameError && (!d.gameTarget || d.closeGameTarget === d.gameTarget)) { now = d.closeGameError; nowColor = '#ff6a55'; }
     if (d.message && d.updateOk === false) { now = d.message; nowColor = '#ff6a55'; }
     rows.push(`<tr>
       <td><input type="checkbox" data-name="${name}" ${checked}></td>
@@ -255,7 +272,7 @@ function render() {
       <td style="color:${pageColor}">${page}</td>
       <td style="color:${sessionColor}">${session}</td>
       <td style="color:${nowColor}" title="${esc(now)}">${esc(now)}</td>
-      <td>${canCancelLaunch ? `<button class="launch-button" data-cancel-launch="${name}" data-launch-id="${esc(d.pendingLaunchId)}" ${d.cancellingLaunch ? 'disabled' : ''}>Отменить запуск</button>` : ''}<button class="launch-button" data-radmin="${name}" ${d.supportsRemoteRadmin && !d.openingRadmin ? '' : 'disabled'} title="Запустить или открыть Radmin VPN на кокпите">Radmin</button><button class="launch-button" data-launch="${name}" ${d.supportsRemoteLaunch && !game && !d.launchingGame && d.state === 'idle' ? '' : 'disabled'} title="Выбрать игру">▶ Игра</button><button class="vol" data-volume="${name}" ${s ? '' : 'disabled'} title="Громкость на ${name}"><svg viewBox="0 0 22 22" width="22" height="22"><path d="${ICONS.speaker}" fill="none" stroke="#c9ccd0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></td>
+      <td>${game && d.gameRunning && d.supportsGameClose ? `<button class="launch-button" data-close-game="${name}" data-game-target="${esc(d.gameTarget)}" ${d.closingGame ? 'disabled' : ''}>Закрыть игру</button>` : ''}${canCancelLaunch ? `<button class="launch-button" data-cancel-launch="${name}" data-launch-id="${esc(d.pendingLaunchId)}" ${d.cancellingLaunch ? 'disabled' : ''}>Отменить запуск</button>` : ''}<button class="launch-button" data-radmin="${name}" ${d.supportsRemoteRadmin && !d.openingRadmin ? '' : 'disabled'} title="Запустить или открыть Radmin VPN на кокпите">Radmin</button><button class="launch-button" data-launch="${name}" ${d.supportsRemoteLaunch && !game && !d.launchingGame && d.state === 'idle' ? '' : 'disabled'} title="Выбрать игру">▶ Игра</button><button class="vol" data-volume="${name}" ${s ? '' : 'disabled'} title="Громкость на ${name}"><svg viewBox="0 0 22 22" width="22" height="22"><path d="${ICONS.speaker}" fill="none" stroke="#c9ccd0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></td>
     </tr>`);
   }
   $('rows').innerHTML = rows.join('');
@@ -267,22 +284,41 @@ function render() {
 }
 
 async function refresh() {
+  if (refreshing) return;
+  refreshing = true;
   try {
     const data = await api('/api/state');
     if (data.ok) {
+      if (connectionFailed) statusHold = 0;
+      lastRefresh = Date.now(); connectionFailed = false;
       state = data;
       if (data.names && data.names.length) NAMES = data.names;
       GROUPS = {};
       (data.groups || []).forEach(g => GROUPS['SIMRACE-' + g.from] = g.title);
       if (data.adminComputer) document.querySelector('#login p').textContent = 'Пароль администратора ' + data.adminComputer;
       render();
+      setBusy(busy);
     }
-  } catch (e) { }
+  } catch (e) {
+    connectionFailed = true;
+    document.querySelectorAll('.actions .btn, [data-launch], [data-radmin], [data-cancel-launch], [data-close-game], [data-volume]').forEach(b => b.disabled = true);
+    setStatus('Нет связи с управляющим компьютером. Данные устарели: ' + e.message, 15000);
+  } finally { refreshing = false; }
 }
 
-function setBusy(on) { busy = on; document.querySelectorAll('.actions .btn').forEach(b => b.disabled = on); }
+function requireFreshState() {
+  if (connectionFailed || !lastRefresh || Date.now() - lastRefresh > 15000) {
+    setStatus('Состояние устарело. Дождись обновления связи и повтори команду.', 10000);
+    refresh();
+    return false;
+  }
+  return true;
+}
+
+function setBusy(on) { busy = on; document.querySelectorAll('.actions .btn').forEach(b => b.disabled = on || connectionFailed); }
 
 async function runCommand(action) {
+  if (!requireFreshState()) return;
   const names = [...selected];
   if (!names.length) return setStatus('Отметь кокпиты галочками.', 5000);
   const text = COMMANDS[action];
@@ -304,14 +340,16 @@ async function runCommand(action) {
   setStatus('Отправляю команду...');
   try {
     const data = await api('/api/command', { action, names, force });
-    const failed = Object.entries(data.results || {}).filter(([, r]) => !r.ok).map(([n, r]) => `${n} (${r.error})`);
+    if (!data.results || names.some(n => !data.results[n])) throw new Error('Сервер не подтвердил команду для всех выбранных кокпитов');
+    const failed = Object.entries(data.results).filter(([, r]) => !r.ok).map(([n, r]) => `${n} (${r.error})`);
     setStatus(failed.length ? `Команда отправлена. Отказ: ${failed.join('; ')}.` : 'Команда отправлена. Ход выполнения видно в столбце «Сейчас».', 30000);
-  } catch (e) { setStatus('Команда не отправлена: ' + e.message, 15000); }
+  } catch (e) { setStatus('Ошибка отправки: ' + e.message + '. Проверь состояние кокпита перед повтором.', 15000); }
   setBusy(false);
   refresh();
 }
 
 async function wake() {
+  if (!requireFreshState()) return;
   const names = [...selected].filter(n => !(state.rows[n] && state.rows[n].ok));
   if (!names.length) return setStatus('Отметь выключенные кокпиты галочками.', 5000);
   try {
@@ -328,13 +366,14 @@ async function wake() {
 // ---------- Громкость ----------
 let volumeName = '';
 function openVolume(name) {
+  if (!requireFreshState()) return;
   const s = (state.rows[name] || {}).session;
   if (!s) return;
   volumeName = name;
   $('volTitle').textContent = 'Громкость · ' + name;
   const items = [['system', 'Система', s.system], ['game', 'Игра', s.gameVolume], ['mumble', 'Mumble', s.mumble]];
   $('volSliders').innerHTML = items.map(([key, title, value]) => {
-    const known = value !== null && value !== undefined;
+    const known = typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100;
     return `<div class="slider"><span>${title}</span><b id="v_${key}">${known ? value + '%' : 'не звучит'}</b></div>
             <input type="range" min="0" max="100" value="${known ? value : 100}" data-key="${key}" data-changed="${known}">`;
   }).join('');
@@ -352,7 +391,7 @@ $('volApply').onclick = async () => {
   try {
     const data = await api('/api/volume', body);
     const result = (data.results || {})[volumeName];
-    setStatus(result && result.ok ? `Громкость на ${volumeName} изменена.` : `${volumeName}: ${result ? result.error : 'не ответил'}`, 15000);
+    setStatus(result && result.ok ? `Команда громкости на ${volumeName} принята. Результат появится в списке.` : `${volumeName}: ${result ? result.error : 'не ответил'}`, 15000);
   } catch (e) { setStatus('Громкость не изменена: ' + e.message, 15000); }
 };
 
@@ -369,7 +408,7 @@ $('rows').addEventListener('click', e => {
 });
 $('rows').addEventListener('click', async e => {
   const button = e.target.closest('[data-cancel-launch]');
-  if (!button || button.disabled) return;
+  if (!button || button.disabled || !requireFreshState()) return;
   button.disabled = true;
   try {
     const data = await api('/api/cancel-launch', { name: button.dataset.cancelLaunch, launchId: button.dataset.launchId });
@@ -380,12 +419,23 @@ $('rows').addEventListener('click', async e => {
 });
 $('rows').addEventListener('click', async e => {
   const button = e.target.closest('[data-radmin]');
-  if (!button || button.disabled) return;
+  if (!button || button.disabled || !requireFreshState()) return;
   button.disabled = true;
   try {
     const data = await api('/api/open-radmin', { name: button.dataset.radmin });
     if (!data.ok) throw new Error(data.error || 'Кокпит не ответил');
     setStatus('Команда открытия Radmin VPN отправлена на ' + button.dataset.radmin + '.', 10000);
+  } catch (err) { setStatus(err.message, 15000); }
+  refresh();
+});
+$('rows').addEventListener('click', async e => {
+  const button = e.target.closest('[data-close-game]');
+  if (!button || button.disabled || !requireFreshState()) return;
+  if (!confirm('Закрыть игру на ' + button.dataset.closeGame + '? Таймер сеанса продолжится.')) return;
+  button.disabled = true;
+  try {
+    await api('/api/close-game', { name: button.dataset.closeGame, target: button.dataset.gameTarget });
+    setStatus('Закрываю игру на ' + button.dataset.closeGame + '.', 15000);
   } catch (err) { setStatus(err.message, 15000); }
   refresh();
 });
@@ -406,6 +456,7 @@ function updateLaunchChoices() {
   $('launchError').textContent = '';
 }
 async function openGameLaunch(name) {
+  if (!requireFreshState()) return;
   if (launchSending) return;
   launchName = name; launchOptions = null;
   launchRequestId = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 14);
@@ -482,7 +533,8 @@ $('loginForm').onsubmit = async e => {
     const data = await api('/api/login', { password: $('password').value });
     $('password').value = '';
     if (data.ok) showApp(); else $('loginError').textContent = data.error || 'Не удалось войти';
-  } catch (err) { $('loginError').textContent = 'Нет связи с управляющим компьютером'; }
+  } catch (err) { $('loginError').textContent = err.message || 'Нет связи с управляющим компьютером'; }
+  finally { $('password').value = ''; }
 };
 
 // Обновление списка каждые 5 секунд, пока не открыто окно громкости

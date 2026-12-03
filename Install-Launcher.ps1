@@ -236,9 +236,43 @@ if ($Uninstall) {
     return
 }
 
+# Validate the complete package before replacing any installed file.
+$packageFiles = @('SimraceLauncher.ps1', 'LauncherSettings.ps1', 'Settings-Launcher.cmd', 'Start-Launcher.cmd', 'Fleet.ps1', 'Fleet.cmd', 'Stats.ps1', 'Stats.cmd', 'WebPanel.ps1', 'WebPanel.html', 'Test-CockpitNetwork.ps1', 'CockpitNetwork.ps1', 'cockpit-networks.json', 'UwfPanel.ps1', 'SimraceAgent.ps1', 'Update-Apply.ps1', 'version.txt', 'apps.json', 'facts.txt', 'logo.png', 'background.jpg', 'dash.png', 'dash-off.png', 'qr-telegram.png', 'qr-site.png', 'wheel-nardi.png', 'wheel-cs.png', 'wheel-ks.png')
+function Test-InstallPackage([string]$SourceRoot, [string[]]$Files) {
+    foreach ($file in $Files) {
+        $source = Join-Path $SourceRoot $file
+        if (-not (Test-Path -LiteralPath $source)) {
+            if ($file -match '\.(png|jpg)$') { continue }
+            throw "Неполный пакет: нет $file. Установленные файлы не изменены."
+        }
+        if ($file -like '*.ps1') {
+            $errors = $null
+            $null = [Management.Automation.Language.Parser]::ParseFile($source,[ref]$null,[ref]$errors)
+            if ($errors) { throw "Ошибки синтаксиса в $file. Установленные файлы не изменены." }
+        }
+        if ($file -like '*.json') { $null = Get-Content -LiteralPath $source -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop }
+    }
+}
+function Restore-PreviousLauncher([string]$Backup, [string]$Destination) {
+    Get-ChildItem -LiteralPath $Backup -Force | Copy-Item -Destination $Destination -Recurse -Force -ErrorAction Stop
+    Copy-Item -LiteralPath (Join-Path $Backup 'version.txt') -Destination $Destination -Force -ErrorAction Stop
+}
+Test-InstallPackage $PSScriptRoot $packageFiles
+# Keep the previous installed tree until all installation steps succeed.
+$rollbackFolder = Join-Path $env:TEMP ('simrace-rollback-' + [guid]::NewGuid().ToString('N'))
+$hadInstallation = Test-Path -LiteralPath (Join-Path $target 'SimraceLauncher.ps1')
+$keepRollback = $false
+if ($hadInstallation) {
+    New-Item -ItemType Directory -Path $rollbackFolder -Force | Out-Null
+    & icacls.exe $rollbackFolder /inheritance:r /grant '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /Q | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Не удалось защитить резервную копию. Установка отменена.' }
+    Get-ChildItem -LiteralPath $target -Force | Copy-Item -Destination $rollbackFolder -Recurse -Force -ErrorAction Stop
+}
+try {
 # Копируем файлы
 New-Item -ItemType Directory -Path (Join-Path $target 'images') -Force | Out-Null
-foreach ($file in 'SimraceLauncher.ps1', 'LauncherSettings.ps1', 'Settings-Launcher.cmd', 'Start-Launcher.cmd', 'Fleet.ps1', 'Fleet.cmd', 'Stats.ps1', 'Stats.cmd', 'WebPanel.ps1', 'WebPanel.html', 'Test-CockpitNetwork.ps1', 'cockpit-networks.json', 'UwfPanel.ps1', 'SimraceAgent.ps1', 'Update-Apply.ps1', 'version.txt', 'apps.json', 'facts.txt', 'logo.png', 'background.jpg', 'dash.png', 'dash-off.png', 'qr-telegram.png', 'qr-site.png', 'wheel-nardi.png', 'wheel-cs.png', 'wheel-ks.png') {
+foreach ($file in $packageFiles) {
+    if ($file -eq 'version.txt') { continue }
     $source = Join-Path $PSScriptRoot $file
     # При обновлении настройки сохраняются: игры, логины и кнопки под плитками
     if ($file -eq 'apps.json' -and -not $ResetConfig -and (Test-Path -LiteralPath (Join-Path $target 'apps.json'))) {
@@ -475,5 +509,25 @@ $task = Get-ScheduledTask -TaskName $taskName -TaskPath $taskPath -ErrorAction S
 if (-not $task -or -not (Test-Path -LiteralPath (Join-Path $target 'SimraceLauncher.ps1'))) {
     throw 'Установка не завершена: файлы или задача не найдены.'
 }
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'version.txt') -Destination $target -Force -ErrorAction Stop
 Write-Host "Готово. Папка: $target"
 Write-Host 'Проверь лаунчер под гостем и только потом включай UWF.'
+
+}
+catch {
+    $failure = $_
+    if ($hadInstallation -and (Test-Path -LiteralPath $rollbackFolder)) {
+        try {
+            Restore-PreviousLauncher $rollbackFolder $target
+        }
+        catch {
+            $keepRollback = $true
+            throw "Установка и откат не завершены. Резервная копия: $rollbackFolder. Ошибка: $($_.Exception.Message)"
+        }
+        throw "Установка отменена, прежние файлы восстановлены. Причина: $($failure.Exception.Message)"
+    }
+    throw $failure
+}
+finally {
+    if (-not $keepRollback -and (Test-Path -LiteralPath $rollbackFolder)) { Remove-Item -LiteralPath $rollbackFolder -Recurse -Force -ErrorAction SilentlyContinue }
+}

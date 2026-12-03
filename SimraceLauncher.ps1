@@ -953,6 +953,48 @@ function Get-AppAccount([string]$AppId) {
     return $null
 }
 
+# Account IDs are Steam logins. Display names are matched only to find the right saved login.
+function Get-SavedSteamAccounts {
+    if (-not $script:SteamRoot) { return @() }
+    $file = Join-Path $script:SteamRoot 'config\loginusers.vdf'
+    if (-not (Test-Path -LiteralPath $file)) { return @() }
+    try { $text = [IO.File]::ReadAllText($file, [Text.Encoding]::UTF8) } catch { return @() }
+    return @(foreach ($block in [regex]::Matches($text, '"(\d{17})"\s*\{([^}]*)\}')) {
+        $login = [regex]::Match($block.Groups[2].Value, '"AccountName"\s+"((?:\\.|[^"\\])*)"')
+        $persona = [regex]::Match($block.Groups[2].Value, '"PersonaName"\s+"((?:\\.|[^"\\])*)"')
+        if ($login.Success) {
+            [pscustomobject]@{ Login = $login.Groups[1].Value.Replace('\"','"').Replace('\\','\'); Name = $persona.Groups[1].Value.Replace('\"','"').Replace('\\','\') }
+        }
+    })
+}
+
+function Test-GameUsesSteam($App) {
+    return [bool]($App.Kind -eq 'steam' -or [string]$App.SteamAppId -match '^\d+$')
+}
+
+function Get-GameLaunchPolicy($App, [bool]$ForcePicker = $false) {
+    if (-not (Test-GameUsesSteam $App)) { return @{ Choose = $false; Account = $null; Strict = $false } }
+    if ($ForcePicker -or $App.ForceSteamPicker -or $App.Category -eq 'pro') {
+        return @{ Choose = $true; Account = $null; Strict = $false }
+    }
+    if ($App.Category -in 'fun','racing') {
+        $number = [regex]::Match([string]$env:COMPUTERNAME, '(\d+)$')
+        if ($number.Success) {
+            $wanted = 'simrace' + [string][int]$number.Value
+            $accounts = @(Get-SavedSteamAccounts | Where-Object {
+                (([string]$_.Login -replace '[^a-zA-Z0-9]','') -ieq $wanted) -or
+                (([string]$_.Name -replace '[^a-zA-Z0-9]','') -ieq $wanted)
+            })
+            if ($accounts.Count -eq 1) { return @{ Choose = $false; Account = [string]$accounts[0].Login; Strict = $true } }
+            # An explicit saved mapping may resolve duplicate display names, but never selects a yellow/other PC account.
+            $mapped = @($accounts | Where-Object { $_.Login -ieq [string]$App.Account })
+            if ($mapped.Count -eq 1) { return @{ Choose = $false; Account = [string]$mapped[0].Login; Strict = $true } }
+        }
+        return @{ Choose = $true; Account = $null; Strict = $false; Hint = 'Клубный аккаунт этого кокпита не найден однозначно. Выбери аккаунт в Steam.' }
+    }
+    return @{ Choose = [bool]($script:Config.askSteamAccount -and $App.AskAccount -ne $false); Account = $App.Account; Strict = $false }
+}
+
 # ---------- Поиск программ ----------
 
 # Раскрывает %ПЕРЕМЕННЫЕ%, {steam:ID} и маски. Возвращает первый найденный файл или $null.
@@ -1148,6 +1190,7 @@ function Stop-Session {
 
 function Stop-SessionWithError([string]$Title, [string]$Text) {
     if ($script:RemoteSessionEnd) { $script:RemoteSessionEnd.error = $Title }
+    if ($script:ClosingRemoteGame) { $script:ClosingRemoteGame.error = $Title }
     Hide-GameBar
     Add-GameRecord $script:Session
     $script:Session = $null
@@ -1528,11 +1571,17 @@ function Test-SteamPickerClosed($Session) {
 }
 
 function Start-App($App, [bool]$ChooseAccount = $false) {
+    if ($InfoPanel -and $InfoPanel.Visibility -eq 'Visible') { Hide-GameInfo }
+    if ($MixerWindow) { $MixerWindow.Hide() }
+    if ($script:ExtraMenu) { $script:ExtraMenu.IsOpen = $false }
     if ($script:SteamMaintenance) { return }
     $script:CancelledLaunch = $null
-    $Account = $App.Account
+    $policy = Get-GameLaunchPolicy $App $ChooseAccount
+    $ChooseAccount = [bool]$policy.Choose
+    $Account = $policy.Account
+    if ((Test-GameUsesSteam $App) -and -not $script:SteamExe) { Show-Overlay 'Steam не найден' 'Позови администратора клуба.' 'Закрыть'; return }
     $script:GameWindow = [IntPtr]::Zero
-    $script:Session = @{ App = $App; GameStart = Get-Date; Account = $Account; ChooseAccount = $ChooseAccount; Process = $null; Stage = 'running'; StageStart = Get-Date; Seen = $false; Misses = 0; ExeNames = $null; GamePid = 0; Forced = $false; GameUp = $false; GoneTicks = 0; FsWindow = [IntPtr]::Zero; FsTries = 0; FsOff = $false; BarShown = $false; HostUntil = [datetime]::MinValue; AskedInSteam = $false; PickerSeen = $false; PickerGone = 0; SteamGone = 0 }
+    $script:Session = @{ App = $App; GameStart = Get-Date; Account = $Account; StrictAccount = [bool]$policy.Strict; ChooseAccount = $ChooseAccount; Process = $null; Stage = 'running'; StageStart = Get-Date; Seen = $false; Misses = 0; ExeNames = $null; GamePid = 0; Forced = $false; GameUp = $false; GoneTicks = 0; FsWindow = [IntPtr]::Zero; FsTries = 0; FsOff = $false; BarShown = $false; HostUntil = [datetime]::MinValue; AskedInSteam = $false; PickerSeen = $false; PickerGone = 0; SteamGone = 0 }
     Show-Waiting "Запускается $($App.Name)" 'Подожди немного.' 'Отменить запуск'
     Stop-BootGuard
     # Лаунчер уходит под все окна, поэтому сначала сворачиваем посторонние: Mumble, Проводник и другие
@@ -1552,7 +1601,7 @@ function Start-App($App, [bool]$ChooseAccount = $false) {
     }
 
     # Аккаунт уже активен или не задан: запускаем сразу
-    if (-not $Account -or -not $script:SteamExe -or (Get-SteamActiveAccount) -eq $Account) {
+    if (-not $Account -or -not $script:SteamExe -or ((Get-SteamActiveAccount) -eq $Account -and (Get-SteamProcesses).Count -gt 0)) {
         Invoke-AppLaunch
         return
     }
@@ -1698,11 +1747,13 @@ function Update-Session {
                     $TxtOverlayText.Text = "Нужен аккаунт $($session.Account). После входа $($session.App.Name) запустится сама."
                 }
                 if (Test-SteamLoggedIn) {
-                    if ($session.RemoteLaunchId) {
+                    if ($session.StrictAccount) {
                         $script:LaunchGameError = 'В Steam выбран другой аккаунт. Игра не запущена.'
-                        $script:RemoteLaunchStatus.state = 'error'
-                        $script:RemoteLaunchStatus.message = $script:LaunchGameError
-                        Stop-SessionWithError 'Выбран другой Steam-аккаунт' 'Повтори запуск из панели с нужным аккаунтом.'
+                        if ($session.RemoteLaunchId -and $script:RemoteLaunchStatus) {
+                            $script:RemoteLaunchStatus.state = 'error'
+                            $script:RemoteLaunchStatus.message = $script:LaunchGameError
+                        }
+                        Stop-SessionWithError 'Выбран другой Steam-аккаунт' 'Выбери клубный аккаунт этого кокпита либо используй «Выбрать другой аккаунт Steam» по правой кнопке.'
                     }
                     else {
                         Write-Log "Вход выполнен в другой аккаунт: $(Get-SteamActiveAccount)"
@@ -2746,6 +2797,7 @@ function Update-LedSweep {
 
 # Что происходит после анимации: сразу открывается выбор аккаунта Steam или запускается игра.
 function Open-App($App, [bool]$NoticeSeen = $false) {
+    if ($script:ExtraMenu) { $script:ExtraMenu.IsOpen = $false }
     if ($script:RemoteSessionEnd -or $script:SteamMaintenance) { return }
     if ($App.Kind -eq 'missing') {
         Show-Overlay "$($App.Name) не настроена" 'Не найден ярлык для запуска на рабочем столе. Позови администратора клуба.' 'Закрыть'
@@ -2772,8 +2824,7 @@ function Open-App($App, [bool]$NoticeSeen = $false) {
             return
         }
     }
-    if ($script:Config.askSteamAccount -and $App.AskAccount -ne $false -and $script:SteamExe) { Start-App $App $true }
-    else { Start-App $App }
+    Start-App $App
 }
 
 function Show-GameInfo($App) {
@@ -2923,7 +2974,7 @@ function New-Tile($App) {
         $script:LastTile = $sender
         $TxtSelected.Text = $sender.Tag.Name
         $TxtHint.Text = 'Нажми, чтобы запустить'
-        $extras = @(Get-TileExtras $sender.Tag)
+        $extras = @(Get-TileMenuActions $sender.Tag)
         if ($extras.Count -gt 0) { $TxtHint.Text += ". Правая кнопка мыши: " + ((@($extras | ForEach-Object { $_.Name.ToLower() })) -join ', ') }
         $script:ForegroundBeforeClick = [SimraceNative]::CurrentForeground()
     }
@@ -2938,7 +2989,7 @@ function New-Tile($App) {
     $item = New-Object System.Windows.Controls.StackPanel
     [void]$item.Children.Add($button)
     # Правая кнопка мыши: дополнительное действие плитки, например запуск сервера
-    $extras = @(Get-TileExtras $App)
+    $extras = @(Get-TileMenuActions $App)
     if ($extras.Count -gt 0) {
         # Подсказка при наведении, чтобы гость знал о дополнительных командах плитки
         $button.ToolTip = "Правая кнопка мыши: " + ((@($extras | ForEach-Object { $_.Name.ToLower() })) -join ', ')
@@ -2948,10 +2999,9 @@ function New-Tile($App) {
             param($sender, $e)
             $e.Handled = $true
             if ($script:Session -or $script:Sweeping) { return }
-            $list = @(Get-TileExtras $sender.Tag)
+            $list = @(Get-TileMenuActions $sender.Tag)
             # Одна команда запускается сразу, несколько: меню у курсора
-            if ($list.Count -eq 1) { Start-TileExtra $list[0] }
-            else { Show-ExtraMenu $sender $list }
+            Show-ExtraMenu $sender $list
         })
     }
     return $button
@@ -2963,8 +3013,24 @@ function Get-TileExtras($App) {
     return @(@($App.Extra, $App.Extra2) | Where-Object { $_ })
 }
 
+function Get-TileMenuActions($App) {
+    $actions = @(Get-TileExtras $App)
+    if (Test-GameUsesSteam $App) {
+        $actions += [pscustomobject]@{ Name = 'Выбрать другой аккаунт Steam'; Action = 'choose-steam'; App = $App }
+    }
+    return $actions
+}
+
 function Start-TileExtra($Extra) {
-    if ($script:Session -or $script:Sweeping) { return }
+    if ($script:Session -or $script:Sweeping -or $script:RemoteSessionEnd -or $script:SteamMaintenance) { return }
+    if ($Extra.Action -eq 'choose-steam') {
+        if ($AdminPanel.Visibility -eq 'Visible' -or $NoticePanel.Visibility -eq 'Visible') { return }
+        if ($InfoPanel.Visibility -eq 'Visible') { Hide-GameInfo }
+        $copy = $Extra.App | Select-Object *
+        $copy | Add-Member NoteProperty ForceSteamPicker $true -Force
+        Open-App $copy
+        return
+    }
     if (Test-AccServerReady $Extra) { Start-Utility $Extra }
 }
 
@@ -3566,7 +3632,7 @@ function Switch-KeyboardLayout {
 }
 
 # Запрос к службе лаунчера. $null: служба не запущена.
-function Invoke-Agent([hashtable]$Request, [int]$ConnectMs = 1000) {
+function Invoke-Agent([hashtable]$Request, [int]$ConnectMs = 1000, [int]$ReplyMs = 10000) {
     $client = New-Object System.IO.Pipes.NamedPipeClientStream('.', 'SimraceAgent', [System.IO.Pipes.PipeDirection]::InOut)
     try {
         $client.Connect($ConnectMs)
@@ -3574,8 +3640,10 @@ function Invoke-Agent([hashtable]$Request, [int]$ConnectMs = 1000) {
         $writer = New-Object System.IO.StreamWriter($client, $encoding, 4096, $true)
         $writer.AutoFlush = $true
         $reader = New-Object System.IO.StreamReader($client, $encoding, $false, 4096, $true)
-        $writer.WriteLine(($Request | ConvertTo-Json -Compress))
-        $line = $reader.ReadLine()
+        if (-not $writer.WriteLineAsync(($Request | ConvertTo-Json -Compress)).Wait($ReplyMs)) { return $null }
+        $read = $reader.ReadLineAsync()
+        if (-not $read.Wait($ReplyMs)) { return $null }
+        $line = $read.Result
         if ($line) { return ($line | ConvertFrom-Json) }
         return $null
     }
@@ -3891,8 +3959,10 @@ function Start-AgentPoller {
                 $writer = New-Object System.IO.StreamWriter($client, $encoding, 4096, $true)
                 $writer.AutoFlush = $true
                 $reader = New-Object System.IO.StreamReader($client, $encoding, $false, 4096, $true)
-                $writer.WriteLine($Line)
-                return $reader.ReadLine()
+                if (-not $writer.WriteLineAsync($Line).Wait(5000)) { return $null }
+                $read = $reader.ReadLineAsync()
+                if (-not $read.Wait(5000)) { return $null }
+                return $read.Result
             }
             catch { return $null }
             finally { $client.Dispose() }
@@ -3971,6 +4041,11 @@ function Get-EndSessionTarget {
 }
 
 function Update-RemoteSessionEnd($Command) {
+    if ($script:RemoteSessionEnd -and [datetime]::UtcNow.Ticks -ge [long]$script:RemoteSessionEnd.expires) {
+        $script:RemoteSessionError = 'Срок завершения сеанса истёк. Статистика останется в очереди.'
+        $script:RemoteSessionAck = [string]$script:RemoteSessionEnd.id
+        $script:RemoteSessionEnd = $null
+    }
     if ($script:RemoteSessionEnd) {
         if ($script:RemoteSessionAck -ne $script:RemoteSessionEnd.id) {
             # Подтверждаем после закрытия игры и отправки записей статистики.
@@ -4106,7 +4181,7 @@ function Update-RemoteGameLaunch($Command) {
         if (-not $app) { throw 'Игра не найдена на этом ПК.' }
         if (@(Get-RemoteGameNotices $app).Count -gt 0 -and $Command.noticesReviewed -ne $true) { throw 'Подтверди напоминание о штурвале перед запуском.' }
         $copy = $app | Select-Object *
-        $copy.Account = $null # Удалённый запуск не переключает аккаунт Steam.
+        # Start-App applies exactly the same category/account policy as a local click.
         if ($script:TimerState -eq 'idle') { Start-ClubSession }
         if ($script:TimerState -ne 'running') { throw 'Не удалось начать сеанс.' }
         if ($script:ServiceMode) { Exit-ServiceMode }
@@ -4136,6 +4211,49 @@ function Get-RemoteLaunchStatus {
     elseif ($script:Session.Stage -eq 'waiting-login') { $status.state = 'waiting-account'; $status.message = 'Ожидание входа в Steam на кокпите' }
     else { $status.state = 'launching'; $status.message = 'Запуск игры и переключение Steam' }
     return $status
+}
+
+$script:CloseGameAck = ''
+$script:CloseGameError = ''
+$script:ClosingRemoteGame = $null
+
+function Get-GameTarget {
+    if (-not $script:Session) { return '' }
+    return ('game:' + [string]$script:Session.App.Id + ':' + [string]$script:Session.GameStart.Ticks)
+}
+
+function Update-RemoteGameClose($Command) {
+    if ($script:ClosingRemoteGame) {
+        $pending = $script:ClosingRemoteGame
+        if ([datetime]::UtcNow.Ticks -ge [long]$pending.expires) {
+            $script:CloseGameAck = $pending.id
+            $script:CloseGameError = 'Игра не закрылась за отведённое время.'
+            $script:ClosingRemoteGame = $null
+        }
+        elseif (-not $script:Session -or (Get-GameTarget) -cne [string]$pending.target) {
+            $script:CloseGameAck = $pending.id
+            $script:CloseGameError = [string]$pending.error
+            $script:ClosingRemoteGame = $null
+        }
+        return
+    }
+    $id = [string]$Command.id
+    if (-not $id -or $id -eq $script:CloseGameAck) { return }
+    $expires = 0L
+    if (-not [long]::TryParse([string]$Command.expires,[ref]$expires) -or [datetime]::UtcNow.Ticks -ge $expires) { return }
+    $script:CloseGameError = ''
+    if ([string]$Command.target -cne (Get-GameTarget) -or -not $script:Session) {
+        $script:CloseGameAck = $id
+        $script:CloseGameError = 'Игра уже изменилась. Команда не применена.'
+        return
+    }
+    $script:ClosingRemoteGame = @{ id = $id; target = [string]$Command.target; expires = $expires; error = '' }
+    try { Stop-CurrentGame }
+    catch {
+        $script:CloseGameAck = $id
+        $script:CloseGameError = 'Не удалось закрыть игру: ' + $_.Exception.Message
+        $script:ClosingRemoteGame = $null
+    }
 }
 
 function Update-RemoteSessionStart($Command) {
@@ -4201,6 +4319,7 @@ function Update-AgentReport {
     # Сначала применяем громкость, если её прислали с SIMRACE-14
     $status = Get-AgentShared 'Status'
     if ($status) { Update-SteamMaintenanceWindow $status.steamMaintenance }
+    Update-RemoteGameClose $status.closeGame
     Update-RemoteSessionEnd $status.endSession
     Update-RemoteSessionStart $status.startSession
     Update-RemoteLaunchCancel $status.cancelLaunch
@@ -4209,6 +4328,7 @@ function Update-AgentReport {
     Update-RemoteLauncherMinimize $status.minimizeLauncher
     if ($status -and $status.volume -and [string]$status.volume.id -ne $script:VolumeAck -and $script:AudioReady) {
         $command = $status.volume
+        $script:VolumeError = ''
         try {
             if ($null -ne $command.system) { [SimraceAudio]::SetSystem([float]($command.system / 100)) }
             if ($null -ne $command.game) {
@@ -4221,7 +4341,7 @@ function Update-AgentReport {
             }
             Write-Log "Громкость с SIMRACE-14: система $($command.system), игра $($command.game), Mumble $($command.mumble)"
         }
-        catch { Write-Log "Громкость с SIMRACE-14 не применена: $_" }
+        catch { $script:VolumeError = "Громкость не применена: $($_.Exception.Message)"; Write-Log $script:VolumeError }
         $script:VolumeAck = [string]$command.id
     }
     $active = [bool]($script:TimerState -ne 'idle')
@@ -4232,6 +4352,7 @@ function Update-AgentReport {
         game = $(if ($script:Session) { [string]$script:Session.App.Name } else { '' })
         start = $(if ($active) { $script:TimerStart.ToString('HH:mm') } else { '' })
         elapsed = $(if ($active) { [int](Get-SessionElapsed).TotalSeconds } else { 0 })
+        volError = $script:VolumeError
         volAck = $script:VolumeAck
         endSessionTarget = Get-EndSessionTarget
         endSessionAck = $script:RemoteSessionAck
@@ -4239,8 +4360,14 @@ function Update-AgentReport {
         supportsSessionStart = [bool]($script:Config.requireSession -ne $false)
         startSessionAck = $script:StartSessionAck
         startSessionError = $script:StartSessionError
+        steamLaunchPolicy = 2
         launchWithoutAccount = $true
         launchCatalog = Get-RemoteLaunchCatalog
+        gameRunning = [bool]($script:Session -and ($script:Session.Seen -or $script:Session.GameUp))
+        supportsGameClose = $true
+        gameTarget = Get-GameTarget
+        closeGameAck = $script:CloseGameAck
+        closeGameError = $script:CloseGameError
         supportsLaunchCancel = $true
         cancelLaunchAck = $script:CancelLaunchAck
         cancelLaunchError = $script:CancelLaunchError

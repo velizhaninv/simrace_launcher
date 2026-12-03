@@ -74,121 +74,7 @@ public static class SimraceWebNative
 $script:AddressFile = $(if (Test-Path 'Z:\') { 'Z:\SIMRACE\fleet-addresses.json' } else { Join-Path $env:ProgramData 'SIMRACE\fleet-addresses.json' })
 $script:NetworkProfileFile = Join-Path $PSScriptRoot 'cockpit-networks.json'
 $script:NetworkClubCount = $(if ($script:Club.computers) { [int]$script:Club.computers } else { 14 })
-$script:QueryScript = {
-    param($Names, $Port, $Line, $VersionUrl, $Lines, $AddressFile, $ProfileFile, $AdminComputer, $ClubCount)
-    $encoding = New-Object System.Text.UTF8Encoding($false)
-    # Each batch has only one connection per cockpit. Send all requests before reading replies:
-    # the agent processes connections serially and must never wait for an unused parallel socket.
-    function Invoke-TargetBatch($Targets, [bool]$Probe) {
-        $items = @(foreach ($target in $Targets) {
-            $client = New-Object System.Net.Sockets.TcpClient
-            $task = $null; $failure = ''
-            try { $task = $client.ConnectAsync([string]$target.Host, $Port) }
-            catch { $failure = $_.Exception.GetBaseException().Message }
-            [pscustomobject]@{ Target = $target; Client = $client; Task = $task; Reader = $null; Writer = $null; Failure = $failure }
-        })
-        $result = @{}
-        $deadline = (Get-Date).AddMilliseconds(2500)
-        try {
-            foreach ($item in $items) {
-                try {
-                    if (-not $item.Task) { throw $item.Failure }
-                    $left = [int][Math]::Max(0, ($deadline - (Get-Date)).TotalMilliseconds)
-                    if (-not $item.Task.Wait($left)) { throw 'TCP-порт службы не ответил за 2,5 секунды.' }
-                    $stream = $item.Client.GetStream()
-                    $stream.ReadTimeout = 4000; $stream.WriteTimeout = 3000
-                    $item.Writer = [IO.StreamWriter]::new($stream, $encoding, 4096, $true)
-                    $item.Writer.AutoFlush = $true
-                    $item.Writer.WriteLine([string]$item.Target.Line)
-                    $item.Reader = [IO.StreamReader]::new($stream, $encoding, $false, 4096, $true)
-                }
-                catch {
-                    $cause = $_.Exception.GetBaseException()
-                    $item.Failure = $(if ($cause -is [Net.Sockets.SocketException] -and $cause.SocketErrorCode -in 'HostNotFound','NoData','TryAgain') { 'Windows не определила адрес по имени ПК.' } else { $cause.Message })
-                    $item.Client.Close()
-                }
-            }
-            foreach ($item in $items) {
-                try {
-                    if ($item.Failure) { throw $item.Failure }
-                    $answer = $item.Reader.ReadLine()
-                    if (-not $answer) { throw 'Служба закрыла соединение без ответа.' }
-                    $data = $answer | ConvertFrom-Json -ErrorAction Stop
-                    if ($Probe -and (-not $data.ok -or [string]$data.computer -ine [string]$item.Target.Name)) {
-                        throw 'Адрес отвечает другим именем ПК или некорректным статусом. Команда не отправлена.'
-                    }
-                    $result[$item.Target.Name] = @{ Reply = $answer; Address = $item.Client.Client.RemoteEndPoint.Address; Verified = $Probe }
-                }
-                catch {
-                    $result[$item.Target.Name] = @{ Reply = (@{ ok = $false; error = $_.Exception.GetBaseException().Message } | ConvertTo-Json -Compress); Verified = $false }
-                }
-            }
-        }
-        finally {
-            foreach ($item in $items) {
-                if ($item.Reader) { $item.Reader.Dispose() }
-                if ($item.Writer) { try { $item.Writer.Dispose() } catch { } }
-                $item.Client.Close()
-            }
-        }
-        return $result
-    }
-    $addresses = @{}
-    if ($ProfileFile) { try {
-        $profiles = (Get-Content $ProfileFile -Raw -Encoding UTF8 | ConvertFrom-Json).profiles
-        $profile = @($profiles | Where-Object { $_.adminComputer -eq $AdminComputer -and $_.computers -eq $ClubCount }) | Select-Object -First 1
-        foreach ($p in $profile.addresses.PSObject.Properties) {
-            $ip = $null
-            if ([Net.IPAddress]::TryParse([string]$p.Value,[ref]$ip) -and $ip.AddressFamily -eq [Net.Sockets.AddressFamily]::InterNetwork) { $addresses[$p.Name] = $ip.ToString() }
-        }
-    } catch { } }
-    if ($AddressFile) { try {
-        $json = Get-Content $AddressFile -Raw -Encoding UTF8 | ConvertFrom-Json
-        foreach ($p in $json.PSObject.Properties) {
-            $ip = $null
-            if ([Net.IPAddress]::TryParse([string]$p.Value,[ref]$ip) -and $ip.AddressFamily -eq [Net.Sockets.AddressFamily]::InterNetwork) { $addresses[$p.Name] = $ip.ToString() }
-        }
-    } catch { } }
-    # Keep computer names as the primary route; use configured addresses only after a failed probe.
-    $primary = @(foreach ($name in $Names) {
-        @{ Name = $name; Host = $(if ($name -ieq $env:COMPUTERNAME) { '127.0.0.1' } else { $name }); Line = '{"action":"status"}' }
-    })
-    $probes = Invoke-TargetBatch $primary $true
-    $fallback = @(foreach ($name in $Names) {
-        if (-not $probes[$name].Verified -and $addresses[$name]) {
-            @{ Name = $name; Host = $addresses[$name]; Line = '{"action":"status"}' }
-        }
-    })
-    if ($fallback.Count) {
-        $retry = Invoke-TargetBatch $fallback $true
-        foreach ($name in $retry.Keys) { $probes[$name] = $retry[$name] }
-    }
-    $results = @{}; $commands = @()
-    foreach ($name in $Names) {
-        $results[$name] = $probes[$name].Reply
-        if (-not $probes[$name].Verified) { continue }
-        try {
-            $command = $(if ($Lines -and $Lines.ContainsKey($name)) { [string]$Lines[$name] } else { [string]$Line })
-            if (($command | ConvertFrom-Json -ErrorAction Stop).action -ne 'status') {
-                $commands += @{ Name = $name; Host = $probes[$name].Address.ToString(); Line = $command }
-            }
-        }
-        catch { $results[$name] = (@{ ok = $false; error = 'Некорректная команда.' } | ConvertTo-Json -Compress) }
-    }
-    if ($commands.Count) {
-        # A command is sent once to the verified address. Never retry it via another route on lost acknowledgement.
-        $sent = Invoke-TargetBatch $commands $false
-        foreach ($name in $sent.Keys) { $results[$name] = $sent[$name].Reply }
-    }
-    $latest = ''
-    if ($VersionUrl) {
-        try {
-            [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-            $latest = ([string](Invoke-WebRequest -Uri "$VersionUrl`?t=$([DateTime]::UtcNow.Ticks)" -UseBasicParsing -TimeoutSec 6).Content).Trim()
-        } catch { }
-    }
-    @{ Results = $results; Latest = $latest }
-}
+. (Join-Path $PSScriptRoot 'CockpitNetwork.ps1')
 
 # Состояние кокпитов обновляется в фоне каждые 5 секунд, страница получает готовый ответ
 $script:Cache = @{ Results = @{}; Latest = ''; At = $null }
@@ -334,11 +220,26 @@ function Send-Json($Context, $Object, [int]$Code = 200, [hashtable]$Headers = @{
 }
 
 function Read-Body($Request) {
-    $reader = New-Object System.IO.StreamReader($Request.InputStream, [System.Text.Encoding]::UTF8)
-    $text = $reader.ReadToEnd()
-    $reader.Close()
-    if (-not $text) { return $null }
-    return ($text | ConvertFrom-Json)
+    if ($Request.ContentLength64 -gt 65536) { throw [IO.InvalidDataException]::new('Слишком большой запрос.') }
+    $reader = [IO.StreamReader]::new($Request.InputStream,[Text.Encoding]::UTF8)
+    $buffer = New-Object char[] 4096
+    $text = [Text.StringBuilder]::new()
+    $deadline = (Get-Date).AddSeconds(3)
+    try {
+        while ($true) {
+            $read = $reader.ReadAsync($buffer,0,$buffer.Length)
+            $left = [int][math]::Max(0,($deadline - (Get-Date)).TotalMilliseconds)
+            if (-not $read.Wait($left)) { throw [IO.InvalidDataException]::new('Истекло время чтения запроса.') }
+            $count = $read.Result
+            if (-not $count) { break }
+            if ($text.Length + $count -gt 65536) { throw [IO.InvalidDataException]::new('Слишком большой запрос.') }
+            [void]$text.Append($buffer,0,$count)
+        }
+        if (-not $text.Length) { throw [IO.InvalidDataException]::new('Пустой запрос.') }
+        try { return ($text.ToString() | ConvertFrom-Json -ErrorAction Stop) }
+        catch { throw [IO.InvalidDataException]::new('Некорректный JSON.') }
+    }
+    finally { $reader.Dispose() }
 }
 
 # Команда выбранным кокпитам сразу, без фонового опроса. С адреса SIMRACE-14 кокпиты её примут.
@@ -402,6 +303,15 @@ function Invoke-Api($Context, [string]$Path) {
             Write-Log "Команда $action с $ip`: $($names -join ', ')"
             return Send-Json $Context @{ ok = $true; results = (Invoke-CockpitCommand $names "{`"action`":`"$action`"}" $lines) }
         }
+        '/api/close-game' {
+            if ($request.HttpMethod -ne 'POST') { return Send-Json $Context @{ ok = $false; error = 'Нужен POST-запрос.' } 405 }
+            $body = Read-Body $request
+            $name = [string]$body.name
+            if ($script:Names -notcontains $name) { return Send-Json $Context @{ ok = $false; error = 'Неизвестный кокпит.' } 400 }
+            $command = @{ action = 'close-game'; target = [string]$body.target }
+            $results = Invoke-CockpitCommand @($name) ($command | ConvertTo-Json -Compress)
+            return Send-Json $Context $results[$name]
+        }
         '/api/cancel-launch' {
             if ($request.HttpMethod -ne 'POST') { return Send-Json $Context @{ ok = $false; error = 'Нужен POST-запрос.' } 405 }
             $body = Read-Body $request
@@ -437,6 +347,7 @@ function Invoke-Api($Context, [string]$Path) {
             return Send-Json $Context $results[$name]
         }
         '/api/volume' {
+            if ($request.HttpMethod -ne 'POST') { return Send-Json $Context @{ ok = $false; error = 'Нужен POST-запрос.' } 405 }
             $body = Read-Body $request
             $name = [string]$body.name
             if ($script:Names -notcontains $name) { return Send-Json $Context @{ ok = $false; error = 'Неизвестный кокпит.' } 400 }
@@ -446,6 +357,7 @@ function Invoke-Api($Context, [string]$Path) {
             return Send-Json $Context @{ ok = $true; results = (Invoke-CockpitCommand @($name) ($command | ConvertTo-Json -Compress)) }
         }
         '/api/wake' {
+            if ($request.HttpMethod -ne 'POST') { return Send-Json $Context @{ ok = $false; error = 'Нужен POST-запрос.' } 405 }
             $body = Read-Body $request
             $macs = Get-Macs
             $sent = @(); $unknown = @()
@@ -458,6 +370,7 @@ function Invoke-Api($Context, [string]$Path) {
             return Send-Json $Context @{ ok = $true; sent = $sent; unknown = $unknown }
         }
         '/api/logout' {
+            if ($request.HttpMethod -ne 'POST') { return Send-Json $Context @{ ok = $false; error = 'Нужен POST-запрос.' } 405 }
             $cookie = $request.Cookies['simrace_token']
             if ($cookie) { $script:Tokens.Remove($cookie.Value) }
             return Send-Json $Context @{ ok = $true } 200 @{ 'Set-Cookie' = 'simrace_token=; Path=/; Max-Age=0' }
@@ -491,6 +404,7 @@ catch {
 Write-Log "Веб-панель запущена: http://$($env:COMPUTERNAME):$($script:WebPort)"
 Update-Cache
 while ($listener.IsListening) {
+    try { Update-Cache } catch { Write-Log "Ошибка обновления: $_" }
     $async = $listener.BeginGetContext($null, $null)
     while (-not $async.AsyncWaitHandle.WaitOne(500)) {
         try { Update-Cache } catch { Write-Log "Ошибка обновления: $_" }
@@ -500,6 +414,7 @@ while ($listener.IsListening) {
     try { Invoke-Request $context }
     catch {
         Write-Log "Ошибка запроса $($context.Request.Url.AbsolutePath): $_"
-        try { Send-Json $context @{ ok = $false; error = "Ошибка на $($script:AdminComputer)." } 500 } catch { }
+        $badBody = $_.Exception.GetBaseException() -is [IO.InvalidDataException]
+        try { Send-Json $context @{ ok = $false; error = $(if ($badBody) { $_.Exception.GetBaseException().Message } else { "Ошибка на $($script:AdminComputer)." }) } $(if ($badBody) { 400 } else { 500 }) } catch { }
     }
 }
