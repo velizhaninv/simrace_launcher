@@ -1550,7 +1550,7 @@ function Update-CancelledLaunch {
 
 # Окно входа Steam закрыли, не войдя. Пока идёт вход, окна могут сменять друг друга, поэтому ждём несколько секунд подряд.
 function Test-SteamPickerClosed($Session) {
-    if ((Get-SteamProcesses).Count -eq 0) {
+    if (@(Get-SteamProcesses).Count -eq 0) {
         $Session.SteamGone++
         return ($Session.SteamGone -ge 6)
     }
@@ -1595,7 +1595,7 @@ function Start-App($App, [bool]$ChooseAccount = $false) {
         $TxtOverlayTitle.Text = 'Открываю выбор аккаунта'
         $TxtOverlayText.Text = 'Steam перезапускается. Это может занять до минуты.'
         Set-SessionStage 'closing-steam'
-        if ((Get-SteamProcesses).Count -gt 0) {
+        if (@(Get-SteamProcesses).Count -gt 0) {
             try { [void](Start-Process -FilePath $script:SteamExe -ArgumentList '-shutdown') }
             catch { Write-Log "Команда закрытия Steam не сработала: $_" }
         }
@@ -1603,14 +1603,14 @@ function Start-App($App, [bool]$ChooseAccount = $false) {
     }
 
     # Аккаунт уже активен или не задан: запускаем сразу
-    if (-not $Account -or -not $script:SteamExe -or ((Get-SteamActiveAccount) -eq $Account -and (Get-SteamProcesses).Count -gt 0)) {
+    if (-not $Account -or -not $script:SteamExe -or ((Get-SteamActiveAccount) -eq $Account -and @(Get-SteamProcesses).Count -gt 0)) {
         Invoke-AppLaunch
         return
     }
     Write-Log "Смена аккаунта Steam для $($App.Name): $Account"
     $TxtOverlayText.Text = 'Переключаю аккаунт Steam. Обычно это занимает меньше минуты.'
     Set-SessionStage 'closing-steam'
-    if ((Get-SteamProcesses).Count -gt 0) {
+    if (@(Get-SteamProcesses).Count -gt 0) {
         try { [void](Start-Process -FilePath $script:SteamExe -ArgumentList '-shutdown') }
         catch { Write-Log "Команда закрытия Steam не сработала: $_" }
     }
@@ -1701,7 +1701,7 @@ function Update-Session {
             }
         }
         'closing-steam' {
-            $alive = (Get-SteamProcesses).Count -gt 0
+            $alive = @(Get-SteamProcesses).Count -gt 0
             if ($alive -and $elapsed -lt 25) { return }
             if ($alive) { Get-SteamProcesses | Stop-Process -Force -ErrorAction SilentlyContinue }
             try {
