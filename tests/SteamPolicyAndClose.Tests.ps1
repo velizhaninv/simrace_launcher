@@ -34,13 +34,17 @@ try{
  $app.Category='pro';$p=Get-GameLaunchPolicy $app;Assert ($p.Choose -and -not $p.Account) 'PRO bypassed native chooser'
  $app.Category='racing';$p=Get-GameLaunchPolicy $app $true;Assert ($p.Choose -and -not $p.Strict) 'Explicit other-account command lost'
  $menu=@(Get-TileMenuActions $app);Assert ($menu.Count -eq 2 -and $menu[0].Name -eq 'Запустить сервер' -and $menu[1].Action -eq 'choose-steam') 'ACC lost server or account menu entry'
- $plain=[pscustomobject]@{Kind='exe';SteamAppId=$null;Category='pro';Account=$null;Extra=$null;Extra2=$null}
+ $plain=[pscustomobject]@{Kind='exe';SteamAppId=$null;Category='';Account=$null;Extra=$null;Extra2=$null}
  Assert (-not (Get-GameLaunchPolicy $plain).Choose -and @(Get-TileMenuActions $plain).Count -eq 0) 'Non-Steam game forced through Steam'
  $env:COMPUTERNAME='SIMRACE-8';$p=Get-GameLaunchPolicy $app;Assert (-not $p.Choose -and $p.Error -and -not $p.Account) 'Missing own grey account opened chooser or used another PC login'
  $env:COMPUTERNAME='SIMRACE-14';$script:Launches=0;$script:SteamRunning=$true;$script:ActiveAccount='club_gray_login';$TxtOverlayTitle=[pscustomobject]@{Text=''};$TxtOverlayText=[pscustomobject]@{Text=''}
  Start-App $app;Assert ($script:Launches -eq 1 -and $script:Session.Account -eq 'club_gray_login' -and $script:Session.StrictAccount) 'Shared Start-App bypassed grey policy'
  $app.Category='pro';Start-App $app;Assert ($script:Session.ChooseAccount -and $script:Session.Stage -eq 'closing-steam' -and $script:Launches -eq 1) 'Shared Start-App skipped PRO choice'
  $app.Category='racing';Start-App $app $true;Assert $script:Session.ChooseAccount 'Manual choice did not override FUN/RACING default'
+ $iracing=[pscustomobject]@{Id='iracing';Name='iRacing';Kind='exe';SteamAppId=$null;Category='pro';Account=$null;Extra=$null;Extra2=$null}
+ Assert ((Get-GameLaunchPolicy $iracing).Choose -and @(Get-TileMenuActions $iracing).Count -eq 1) 'PRO iRacing without Steam ID skipped chooser or right-click account menu'
+ Start-App $iracing;Assert ($script:Session.ChooseAccount -and $script:Session.Stage -eq 'closing-steam' -and $script:Session.App.Kind -eq 'exe') 'iRacing executable started before account selection'
+
  $saved=Get-Content $vdf -Raw;($saved -replace '"SimRace4"','"SimRace14"')|Set-Content $vdf -Encoding UTF8
  $p=Get-GameLaunchPolicy $app;Assert (-not $p.Choose -and $p.Error -and -not $p.Account) 'Ambiguous grey names opened chooser or picked arbitrary account'
  $app.Account='club_gray_login';$p=Get-GameLaunchPolicy $app;Assert ($p.Account -eq 'club_gray_login') 'Valid explicit mapping did not disambiguate identical names'
@@ -52,6 +56,10 @@ try{
  $app.Category='pro';$remote=[pscustomobject]@{id='remote-pro';gameId='acc';target='session:fixture';noticesReviewed=$true;expires=[string][datetime]::UtcNow.AddSeconds(30).Ticks}
  Update-RemoteGameLaunch $remote
  Assert ($script:Session.ChooseAccount -and $script:Session.RemoteLaunchId -eq 'remote-pro') 'Remote PRO launch bypassed native chooser'
+ $script:Session=$null;$script:Tiles=@([pscustomobject]@{Tag=$iracing});$remote.gameId='iracing';$remote.id='remote-iracing';Update-RemoteGameLaunch $remote
+ Assert ($script:Session.ChooseAccount -and $script:Session.RemoteLaunchId -eq 'remote-iracing') 'Remote iRacing bypassed account choice'
+ $script:Tiles=@([pscustomobject]@{Tag=$app});$remote.gameId='acc'
+
  $script:Session=$null;$app.Category='fun';$remote.id='remote-fun';Update-RemoteGameLaunch $remote
  Assert ($script:Session.Account -eq 'club_gray_login' -and -not $script:Session.ChooseAccount) 'Remote FUN launch bypassed own grey account'
  'PASS: grey account login/persona resolution, exact cockpit, FUN/RACING/PRO, explicit chooser, missing/ambiguous accounts, ACC server menu, non-Steam, shared launch entry'

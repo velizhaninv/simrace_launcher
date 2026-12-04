@@ -969,7 +969,7 @@ function Get-SavedSteamAccounts {
 }
 
 function Test-GameUsesSteam($App) {
-    return [bool]($App.Kind -eq 'steam' -or [string]$App.SteamAppId -match '^\d+$')
+    return [bool]($App.Category -eq 'pro' -or $App.Kind -eq 'steam' -or [string]$App.SteamAppId -match '^\d+$')
 }
 
 function Get-GameLaunchPolicy($App, [bool]$ForcePicker = $false) {
