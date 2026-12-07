@@ -43,7 +43,7 @@ async function fixture(){
   check('BUTTON-'+action,action,last?.body.action,JSON.stringify(last));
  }
  await f.press('[data-select="offline"]');await f.press('#wake');check('BUTTON-wake','SIMRACE-OFF',f.requests.findLast(r=>r.path==='/api/wake')?.body.names.join(','));
- await f.press('[data-radmin="SIMRACE-TEST"]');check('BUTTON-radmin','SIMRACE-TEST',f.requests.findLast(r=>r.path==='/api/open-radmin')?.body.name);
+ check('BUTTON-radmin-removed',null,f.document.querySelector('[data-radmin]'));
  await f.press('[data-volume="SIMRACE-TEST"]');check('BUTTON-volume-open','flex',f.document.getElementById('volume').style.display);
  await f.press('#volApply');check('BUTTON-volume-apply',50,f.requests.findLast(r=>r.path==='/api/volume')?.body.system);
  await f.press('[data-volume="SIMRACE-TEST"]');await f.press('#volCancel');check('BUTTON-volume-cancel','none',f.document.getElementById('volume').style.display);
@@ -95,6 +95,19 @@ async function fixture(){
  check('LAN-offline-labelled',true,ipNode().title.includes('Последний'));
  f.state.rows['SIMRACE-TEST']={ok:true,version:'fixture',state:'idle',lanIps:[],lanIpsKnown:true};await f.run('refresh()');
  check('LAN-removed-address-cleared',true,ipNode().textContent.startsWith('Нет IP'));
+}
+{
+ const f=await fixture();await f.press('[data-select="online"]');
+ const button=()=>f.document.getElementById('launcherWindow');
+ check('WINDOW-visible-action','minimize-launcher',button().dataset.action);
+ f.state.rows['SIMRACE-TEST'].launcherMinimized=true;await f.run('refresh()');
+ check('WINDOW-minimized-label','Развернуть лаунчер',button().textContent);
+ await f.press('#launcherWindow');check('WINDOW-restore-command','restore-launcher',f.requests.findLast(r=>r.path==='/api/command').body.action);
+ f.state.rows['SIMRACE-TEST'].launcherRestoring=true;await f.run('refresh()');
+ check('WINDOW-restoring-state',true,f.document.getElementById('rows').textContent.includes('разворачивается'));
+ f.state.rows['SIMRACE-OFF']={...f.state.rows['SIMRACE-TEST'],launcherMinimized:false};await f.run('refresh()');await f.press('[data-select="online"]');
+ check('WINDOW-mixed-selection','minimize-launcher',button().dataset.action);
+ await f.press('[data-select="none"]');check('WINDOW-no-selection','minimize-launcher',button().dataset.action);
 }
 fs.writeFileSync(new URL('web-results.json',output),JSON.stringify(cases,null,2));
 console.log(`CASES=${cases.length} FAILURES=${cases.filter(c=>!c.pass).length}`);

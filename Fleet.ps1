@@ -219,7 +219,7 @@ foreach ($name in $script:Names) {
     $check.LayoutTransform = New-Object System.Windows.Media.ScaleTransform(1.3, 1.3)
     [void]$grid.Children.Add($check)
     $row = [pscustomobject]@{
-        Name = $name; Check = $check; Online = $false; Version = ''; Busy = $false; State = ''; Pending = ''; BusyText = ''
+        Name = $name; Check = $check; Online = $false; LauncherMinimized = $false; Version = ''; Busy = $false; State = ''; Pending = ''; BusyText = ''
         Link = (New-Cell $grid 2 '...' '#A2A6AB')
         Health = $null
         Ver = (New-Cell $grid 3 '')
@@ -431,6 +431,7 @@ function Show-Result($Row, $Answer, [string]$Latest) {
     $data = $null
     if ($Answer) { try { $data = $Answer | ConvertFrom-Json } catch { } }
     Update-LanIpCell $Row $data ([bool]($data -and $data.ok))
+    $Row.LauncherMinimized = [bool]($data -and $data.ok -and $data.launcherMinimized)
     if (-not $data -or -not $data.ok) {
         $Row.Online = $false
         $Row.Health.Panel.Visibility = 'Collapsed'
@@ -523,7 +524,11 @@ function Show-Result($Row, $Answer, [string]$Latest) {
         default { $(if ($game) { "игра: $game" } elseif ($data.busy) { [string]$data.busy } elseif ($data.steamResult -and $data.uwfNow) { [string]$data.steamResult } else { 'свободен' }) }
     }
     $color = $(if ($data.state -and $data.state -ne 'idle') { '#FFB020' } elseif ($game) { '#FFFFFF' } elseif ($data.busy) { '#B4B8BC' } else { '#37C552' })
-    if ($data.launcherMinimizing) {
+    if ($data.launcherRestoring) {
+        $text = 'разворачивается лаунчер'
+        $color = '#FFB020'
+    }
+    elseif ($data.launcherMinimizing) {
         $text = 'сворачивается лаунчер'
         $color = '#FFB020'
     }
@@ -586,6 +591,7 @@ function Start-Refresh {
         if ($Output.Latest) { $script:Latest = $Output.Latest }
         $TxtLatest.Text = $(if ($script:Latest) { "Последняя версия на GitHub: $($script:Latest)" } else { 'Версию на GitHub проверить не удалось' })
         foreach ($name in $script:Names) { Show-Result $script:RowMap[$name] $Output.Results[$name] $script:Latest }
+        Update-LauncherWindowButton
         $online = @($script:RowMap.Values | Where-Object { $_.Online }).Count
         if (-not $script:StatusHold -or (Get-Date) -gt $script:StatusHold) { $TxtStatus.Text = "На связи: $online из $($script:Names.Count). Обновлено в $((Get-Date).ToString('HH:mm:ss'))" }
     })
@@ -598,10 +604,19 @@ $script:Commands = @{
     'end-session' = @{ Verb = 'Завершить сеанс на'; Note = 'Запущенная игра закроется. Уже поставленная в очередь команда продолжится после завершения.'; Immediate = $true }
     'start-session' = @{ Verb = 'Начать сеанс на'; Note = 'На свободных кокпитах запустится таймер. Уже начатые сеансы продолжатся с прежним временем.'; Immediate = $true }
     'minimize-launcher' = @{ Verb = 'Свернуть лаунчер на'; Note = 'Лаунчер свернётся сразу. Текущий сеанс и запущенная игра продолжатся.'; Immediate = $true }
+    'restore-launcher' = @{ Verb = 'Развернуть лаунчер на'; Note = 'Окно лаунчера вернётся на экран. Текущий сеанс и игра продолжатся.'; Immediate = $true }
     lock   = @{ Verb = 'Заблокировать'; Now = 'Заблокировать их сразу'; Note = 'Включится защита UWF, компьютеры перезагрузятся. Разблокировать можно только на месте, в панели администратора.'; Done = 'заблокируются' }
     unlock = @{ Verb = 'РАЗБЛОКИРОВАТЬ'; Now = 'Разблокировать их сразу'; Note = 'Защита UWF выключится, компьютеры перезагрузятся. Пока защита выключена, всё, что сделают на компьютере, сохранится. Не забудь заблокировать их обратно.'; Done = 'разблокируются' }
     shutdown = @{ Verb = 'Выключить'; Now = 'Выключить их сразу'; Note = 'Компьютеры выключатся. Включить их обратно можно только кнопкой на корпусе.'; Done = 'выключатся' }
     reboot = @{ Verb = 'Перезагрузить'; Now = 'Перезагрузить их сразу'; Note = 'Компьютеры перезагрузятся.'; Done = 'перезагрузятся' }
+}
+
+function Update-LauncherWindowButton {
+    $chosen = @($script:RowMap.Values | Where-Object { $_.Check.IsChecked })
+    $restore = $chosen.Count -gt 0 -and @($chosen | Where-Object { -not $_.Online -or -not $_.LauncherMinimized }).Count -eq 0
+    $BtnMinimizeLaunchers.Tag = $(if ($restore) { 'restore-launcher' } else { 'minimize-launcher' })
+    $BtnMinimizeLaunchers.Content = $(if ($restore) { 'Развернуть лаунчер' } else { 'Свернуть лаунчер' })
+    $BtnMinimizeLaunchers.ToolTip = "$($BtnMinimizeLaunchers.Content) на отмеченных кокпитах"
 }
 
 function Start-RemoteCommand([string]$Action) {
@@ -781,7 +796,12 @@ $BtnUpdate.Add_Click({ Start-RemoteCommand 'update' })
 $BtnEndSessions.Add_Click({ Start-RemoteCommand 'end-session' })
 $BtnStartSessions.Add_Click({ Start-RemoteCommand 'start-session' })
 $BtnUpdateGames.Add_Click({ Start-RemoteCommand 'steam-games' })
-$BtnMinimizeLaunchers.Add_Click({ Start-RemoteCommand 'minimize-launcher' })
+$BtnMinimizeLaunchers.Add_Click({ Update-LauncherWindowButton; Start-RemoteCommand ([string]$BtnMinimizeLaunchers.Tag) })
+foreach ($row in $script:RowMap.Values) {
+    $row.Check.Add_Checked({ Update-LauncherWindowButton })
+    $row.Check.Add_Unchecked({ Update-LauncherWindowButton })
+}
+Update-LauncherWindowButton
 $BtnLock.Add_Click({ Start-RemoteCommand 'lock' })
 $BtnWake.Add_Click({ Start-Wake })
 $BtnStats.Add_Click({

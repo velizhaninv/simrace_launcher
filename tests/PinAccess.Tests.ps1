@@ -34,7 +34,7 @@ public static class SimraceAgentNative {
     public static int StartOnConsole(string command, string root) { return 0; }
 }
 '@
-Import-TestFunctions 'SimraceAgent.ps1' @('Test-LauncherPin', 'Test-Token', 'Invoke-Request')
+Import-TestFunctions 'SimraceAgent.ps1' @('Get-LauncherPinConfig', 'Test-LauncherPin', 'Test-Token', 'Invoke-Request')
 function Write-Log($Text) { $script:Logs += @($Text) }
 function Start-Sleep { } # Existing Windows-password error delay is irrelevant to these tests.
 function Get-UwfFilter { [pscustomobject]@{ CurrentEnabled = $script:Protected } }
@@ -43,6 +43,7 @@ function Restart-Pc { $script:Reboots++ }
 function Set-Pending($Value) { $script:Pending = $Value }
 function Start-Update { $script:Updates++ }
 function Get-InstalledVersion { 'test' }
+$script:PinLoaded = $true; $script:PinConfig = $null
 $script:Root = $root
 $script:Logs = @()
 $script:Token = $null

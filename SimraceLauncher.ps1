@@ -3844,6 +3844,78 @@ function Invoke-AdminPending {
 }
 
 # Окна открывает служба после входа в панель. Если службы нет, Windows спросит пароль сама.
+function Show-AdminPinDialog {
+    if ($env:COMPUTERNAME -ine 'SIMRACE-14' -or -not $script:AdminToken) { return }
+    [xml]$pinXaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="PIN администратора SIMRACE" Width="440" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterOwner" Background="#141518" Foreground="White" ShowInTaskbar="False">
+  <StackPanel Margin="28">
+    <TextBlock Text="Сменить PIN клуба" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,12"/>
+    <TextBlock x:Name="PinHint" Text="Новый PIN будет передан всем кокпитам. Выключенные ПК получат его после включения." TextWrapping="Wrap" Foreground="#A2A6AB" Margin="0,0,0,16"/>
+    <TextBlock Text="Текущий PIN" Margin="0,0,0,5"/><PasswordBox x:Name="PinCurrent" MaxLength="4" FontSize="24" Padding="8"/>
+    <TextBlock Text="Новый PIN — 4 цифры" Margin="0,12,0,5"/><PasswordBox x:Name="PinNew" MaxLength="4" FontSize="24" Padding="8"/>
+    <TextBlock Text="Повторите новый PIN" Margin="0,12,0,5"/><PasswordBox x:Name="PinRepeat" MaxLength="4" FontSize="24" Padding="8"/>
+    <TextBlock x:Name="PinError" Foreground="#FF6A55" TextWrapping="Wrap" Margin="0,12,0,0"/>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+      <Button x:Name="PinCancel" Content="Отмена" IsCancel="True" Padding="18,9" Margin="0,0,10,0"/>
+      <Button x:Name="PinSave" Content="Сохранить" IsDefault="True" Padding="18,9" Background="#FDAB01" Foreground="#141518"/>
+    </StackPanel>
+  </StackPanel>
+</Window>
+'@
+    $dialog = [Windows.Markup.XamlReader]::Load([Xml.XmlNodeReader]::new($pinXaml))
+    $dialog.Owner = $Window
+    $current = $dialog.FindName('PinCurrent'); $next = $dialog.FindName('PinNew'); $repeat = $dialog.FindName('PinRepeat')
+    $errorLabel = $dialog.FindName('PinError'); $save = $dialog.FindName('PinSave'); $token = $script:AdminToken
+    $sync = Invoke-Agent @{action='pin-status';token=$token}
+    if ($sync.ok -and $sync.sync) {
+        $summary = $sync.sync
+        $dialog.FindName('PinHint').Text += "`nПоследняя синхронизация: $($summary.updated) из $($summary.total) других ПК."
+        if ($summary.pending) { $dialog.FindName('PinHint').Text += "`nОжидают: $($summary.pending -join ", ")." }
+        if ($summary.error) { $dialog.FindName('PinHint').Text += "`n$($summary.error)" }
+    }
+    $save.Add_Click({
+        if ($next.Password -notmatch '^[0-9]{4}$' -or $next.Password -cne $repeat.Password) {
+            $errorLabel.Text = 'Введите четыре цифры и одинаковое подтверждение.'; return
+        }
+        $save.IsEnabled = $false
+        try {
+            $answer = Invoke-Agent @{action='change-pin';token=$token;currentPin=$current.Password;newPin=$next.Password}
+            if (-not $answer -or -not $answer.ok) { throw $(if ($answer.error) { $answer.error } else { 'Служба не ответила.' }) }
+            $dialog.DialogResult = $true
+        }
+        catch { $errorLabel.Text = $_.Exception.Message }
+        finally { $save.IsEnabled = $true; $current.Clear(); $next.Clear(); $repeat.Clear() }
+    }.GetNewClosure())
+    try { $changed = $dialog.ShowDialog() }
+    finally { $current.Clear(); $next.Clear(); $repeat.Clear() }
+    if ($changed) {
+        Hide-AdminPanel
+        [void][Windows.MessageBox]::Show($Window, 'Новый PIN сохранён на №14. Остальные кокпиты получат его автоматически; выключенные — после включения. Статус можно посмотреть в окне смены PIN.', 'PIN SIMRACE', 'OK', 'Information')
+    }
+}
+
+function Open-AdminNetBird {
+    if ($env:COMPUTERNAME -ine 'SIMRACE-14') { return }
+    try {
+        $roots = @($env:ProgramW6432, $env:ProgramFiles, ${env:ProgramFiles(x86)})
+        if ($env:LOCALAPPDATA) { $roots += (Join-Path $env:LOCALAPPDATA 'Programs') }
+        $exe = @($roots | Where-Object { $_ } | Select-Object -Unique | ForEach-Object {
+            $candidate = Join-Path $_ 'NetBird\netbird-ui.exe'
+            if (Test-Path -LiteralPath $candidate -PathType Leaf) { $candidate }
+        }) | Select-Object -First 1
+        if (-not $exe) { throw 'NetBird не установлен: файл netbird-ui.exe не найден.' }
+        Enter-ServiceMode
+        $script:ForegroundBeforeClick = [IntPtr]::Zero
+        Start-Utility ([pscustomobject]@{ Name='NetBird'; Kind='exe'; Exe=$exe; Args=@(); Watch=@('netbird-ui'); Tray=$true }) -ReportErrors
+    }
+    catch {
+        Write-Log "NetBird: $($_.Exception.Message)"
+        $TxtAdminNote.Text = $_.Exception.Message
+        if ($script:ServiceMode) { Exit-ServiceMode }
+        $AdminPanel.Visibility = 'Visible'
+    }
+}
+
 function Open-AdminWindow([string]$FileName, [string]$Title) {
     if ($script:AdminToken) {
         $response = Invoke-Agent @{ action = 'open'; token = $script:AdminToken; file = $FileName }
@@ -4288,11 +4360,18 @@ function Update-RemoteLauncherMinimize($Command) {
     $script:MinimizeAck = $id
     $script:MinimizeError = ''
     try {
-        if (-not $script:ServiceMode -or $Window.WindowState -ne 'Minimized') { Enter-ServiceMode }
-        if ($Window.WindowState -ne 'Minimized') { throw 'Окно осталось открытым.' }
+        if ($Command.mode -eq 'restore') {
+            Exit-ServiceMode
+            if ($script:ServiceMode -or $Window.WindowState -eq 'Minimized') { throw 'Окно осталось свёрнутым.' }
+        }
+        elseif (-not $Command.mode -or $Command.mode -eq 'minimize') {
+            if (-not $script:ServiceMode -or $Window.WindowState -ne 'Minimized') { Enter-ServiceMode }
+            if ($Window.WindowState -ne 'Minimized') { throw 'Окно осталось открытым.' }
+        }
+        else { throw 'Неизвестный режим окна.' }
     }
     catch {
-        $script:MinimizeError = "Не удалось свернуть лаунчер: $($_.Exception.Message)"
+        $script:MinimizeError = "Не удалось изменить состояние лаунчера: $($_.Exception.Message)"
         Write-Log $script:MinimizeError
     }
 }
@@ -4381,6 +4460,7 @@ function Update-AgentReport {
         radminAck = $script:RadminAck
         radminError = $script:RadminError
         remoteLaunch = Get-RemoteLaunchStatus
+        supportsLauncherRestore = $true
         launcherMinimized = [bool]($script:ServiceMode -and $Window.WindowState -eq 'Minimized')
         minimizeAck = $script:MinimizeAck
         minimizeError = $script:MinimizeError
@@ -5708,6 +5788,10 @@ function Set-HudLettering($Label, $Picture, [string]$File) {
             </UniformGrid>
 
             <Button x:Name="BtnAdminFleet" Style="{StaticResource AdminTile}" Margin="0,10,0,0" Visibility="Collapsed"><StackPanel Orientation="Horizontal"><Canvas Width="24" Height="24" VerticalAlignment="Center"><Rectangle Canvas.Left="2" Canvas.Top="4" Width="8" Height="7" RadiusX="1.5" RadiusY="1.5" Stroke="White" StrokeThickness="2"/><Rectangle Canvas.Left="14" Canvas.Top="4" Width="8" Height="7" RadiusX="1.5" RadiusY="1.5" Stroke="White" StrokeThickness="2"/><Rectangle Canvas.Left="2" Canvas.Top="14" Width="8" Height="7" RadiusX="1.5" RadiusY="1.5" Stroke="White" StrokeThickness="2"/><Rectangle Canvas.Left="14" Canvas.Top="14" Width="8" Height="7" RadiusX="1.5" RadiusY="1.5" Stroke="#FDAB01" StrokeThickness="2"/></Canvas><TextBlock Text="Кокпиты клуба: состояние и обновление" VerticalAlignment="Center" Margin="12,0,0,0"/></StackPanel></Button>
+            <UniformGrid x:Name="AdminFleetTools" Columns="2" Margin="0,8,0,0" Visibility="Collapsed">
+            <Button x:Name="BtnAdminNetBird" Style="{StaticResource AdminTile}" Margin="0,0,5,0" ToolTip="Запустить NetBird и показать рабочий стол"><StackPanel Orientation="Horizontal"><Canvas Width="24" Height="24" VerticalAlignment="Center"><Ellipse Canvas.Left="2" Canvas.Top="2" Width="6" Height="6" Stroke="White" StrokeThickness="2"/><Ellipse Canvas.Left="16" Canvas.Top="2" Width="6" Height="6" Stroke="White" StrokeThickness="2"/><Ellipse Canvas.Left="9" Canvas.Top="16" Width="6" Height="6" Stroke="#FDAB01" StrokeThickness="2"/><Path Data="M7,7 L11,16 M17,7 L13,16 M8,5 H16" Stroke="White" StrokeThickness="1.7"/></Canvas><TextBlock Text="Открыть NetBird" VerticalAlignment="Center" Margin="12,0,0,0"/></StackPanel></Button>
+              <Button x:Name="BtnAdminChangePin" Style="{StaticResource AdminTile}" Margin="5,0,0,0"><StackPanel Orientation="Horizontal"><Canvas Width="24" Height="24" VerticalAlignment="Center"><Rectangle Canvas.Left="4" Canvas.Top="10" Width="16" Height="12" RadiusX="2" RadiusY="2" Stroke="White" StrokeThickness="2"/><Path Data="M8,10 V6 A4,4 0 0 1 16,6 V10" Stroke="#FDAB01" StrokeThickness="2"/><Ellipse Canvas.Left="10" Canvas.Top="14" Width="4" Height="4" Fill="#FDAB01"/></Canvas><TextBlock Text="Сменить PIN" VerticalAlignment="Center" Margin="12,0,0,0"/></StackPanel></Button>
+            </UniformGrid>
 
             <TextBlock Text="КОМПЬЮТЕР" Style="{StaticResource AdminGroup}"/>
             <UniformGrid Columns="4" Margin="-5,0">
@@ -5957,7 +6041,7 @@ try {
                       'Overlay', 'WaitSpinner', 'OverlayLine', 'BtnOverlayCorner', 'TxtOverlayTitle', 'TxtOverlayText', 'BtnOverlay', 'AdminPanel', 'AdminUserInput', 'PasswordInput',
                       'TxtAdminError', 'BtnExit', 'BtnCancel', 'TxtAdminTitle', 'BtnMinimizeLauncher', 'TxtUwfState', 'AdminLoginHint', 'AdminUserLabel', 'AdminUserBox', 'AdminPasswordLabel', 'BtnAdminAuthMode', 'AdminLogin', 'AdminMenu', 'AdminConfirm', 'BtnAdminLogin', 'BtnAdminUpdate', 'BtnAdminUwf', 'BtnAdminSettings', 'BtnAdminUwfPanel', 'BtnAdminReboot', 'TxtAdminNote', 'BtnAdminClose', 'TxtConfirmTitle', 'TxtConfirmText', 'BtnConfirmOk', 'BtnConfirmCancel', 'DecisionPanel', 'TxtDecisionText', 'BtnDecideLock', 'BtnDecideKeep',
                       'DashOffImage', 'DashLive', 'SheenHost', 'TxtDashTimer', 'TxtDashStart', 'TxtDashState', 'TxtDashText', 'TxtDashPosition', 'TxtDashLap', 'SessionStrip', 'TxtStripTime', 'TxtStripStart', 'BtnPause', 'BtnEndSession',
-                      'SessionStart', 'BtnStartSession', 'StatusStrip', 'BtnStatusLang', 'NetBox', 'IconNet', 'TxtNet', 'StatusLinks', 'LampUwf', 'AxesCard', 'BarWheel', 'BarThrottle', 'BarBrake', 'BarClutch', 'TxtAxesRaw', 'SessionFields', 'BtnAdminShutdown', 'OverlayStrip', 'BarOverlay', 'TxtOverlayFree', 'BtnRestartLauncher', 'BtnAdminTaskMgr', 'BtnAdminSteam', 'BtnAdminFleet', 'IconPause', 'LockBox', 'IconLock', 'LampLock', 'LampCaps', 'TxtAdminUwf', 'IconAdminUwf', 'ImgRunning', 'SystemMenu', 'LampSysUwf', 'TxtSysUwf', 'BarSysOverlay', 'TxtSysOverlay', 'LampSysPage', 'TxtSysPage', 'InfoPanel', 'TxtInfoTitle', 'TxtInfoText', 'BtnInfoOk', 'NoticePanel', 'TxtNoticeGame', 'TxtNoticeText', 'BtnNoticeOk', 'BtnLayout', 'GameBar', 'SelectedInfo', 'TxtGameRunning', 'BtnResumeGame', 'BtnQuitGame') {
+                      'SessionStart', 'BtnStartSession', 'StatusStrip', 'BtnStatusLang', 'NetBox', 'IconNet', 'TxtNet', 'StatusLinks', 'LampUwf', 'AxesCard', 'BarWheel', 'BarThrottle', 'BarBrake', 'BarClutch', 'TxtAxesRaw', 'SessionFields', 'BtnAdminShutdown', 'OverlayStrip', 'BarOverlay', 'TxtOverlayFree', 'BtnRestartLauncher', 'BtnAdminTaskMgr', 'BtnAdminSteam', 'BtnAdminFleet', 'BtnAdminNetBird', 'AdminFleetTools', 'BtnAdminChangePin', 'IconPause', 'LockBox', 'IconLock', 'LampLock', 'LampCaps', 'TxtAdminUwf', 'IconAdminUwf', 'ImgRunning', 'SystemMenu', 'LampSysUwf', 'TxtSysUwf', 'BarSysOverlay', 'TxtSysOverlay', 'LampSysPage', 'TxtSysPage', 'InfoPanel', 'TxtInfoTitle', 'TxtInfoText', 'BtnInfoOk', 'NoticePanel', 'TxtNoticeGame', 'TxtNoticeText', 'BtnNoticeOk', 'BtnLayout', 'GameBar', 'SelectedInfo', 'TxtGameRunning', 'BtnResumeGame', 'BtnQuitGame') {
         Set-Variable -Name $name -Value $Window.FindName($name) -Scope Script
     }
 
@@ -6136,6 +6220,9 @@ try {
     $BtnAdminTaskMgr.Add_Click({ Open-TaskManager })
     $BtnAdminSteam.Add_Click({ Open-SteamWindow })
     $BtnAdminFleet.Add_Click({ Open-AdminWindow 'Fleet.ps1' 'Кокпиты SIMRACE' })
+    $BtnAdminNetBird.Add_Click({ Open-AdminNetBird })
+    $BtnAdminChangePin.Add_Click({ Show-AdminPinDialog })
+    if ($env:COMPUTERNAME -ieq 'SIMRACE-14') { $AdminFleetTools.Visibility = 'Visible' }
     # Управление кокпитами клуба есть только на управляющем компьютере (club.adminComputer)
     $clubAdmin = $(if ($script:Config.club -and $script:Config.club.adminComputer) { [string]$script:Config.club.adminComputer } else { 'SIMRACE-14' })
     if ($env:COMPUTERNAME -eq $clubAdmin) { $BtnAdminFleet.Visibility = 'Visible' }

@@ -294,7 +294,7 @@ function Invoke-Api($Context, [string]$Path) {
             if ($request.HttpMethod -ne 'POST') { return Send-Json $Context @{ ok = $false; error = 'Нужен POST-запрос.' } 405 }
             $body = Read-Body $request
             $action = [string]$body.action
-            if ('update', 'steam-games', 'start-session', 'end-session', 'minimize-launcher', 'lock', 'unlock', 'reboot', 'shutdown' -notcontains $action) { return Send-Json $Context @{ ok = $false; error = 'Неизвестная команда.' } 400 }
+            if ('update', 'steam-games', 'start-session', 'end-session', 'minimize-launcher', 'restore-launcher', 'lock', 'unlock', 'reboot', 'shutdown' -notcontains $action) { return Send-Json $Context @{ ok = $false; error = 'Неизвестная команда.' } 400 }
             $names = @($body.names | Where-Object { $script:Names -contains $_ })
             if ($names.Count -eq 0) { return Send-Json $Context @{ ok = $false; error = 'Не выбраны кокпиты.' } 400 }
             if ($action -eq 'steam-games') { $names = @($names | Sort-Object { $_ -eq $script:AdminComputer }) }
@@ -319,14 +319,6 @@ function Invoke-Api($Context, [string]$Path) {
             if ($script:Names -notcontains $name) { return Send-Json $Context @{ ok = $false; error = 'Неизвестный кокпит.' } 400 }
             $command = @{ action = 'cancel-launch'; launchId = [string]$body.launchId }
             $results = Invoke-CockpitCommand @($name) ($command | ConvertTo-Json -Compress)
-            return Send-Json $Context $results[$name]
-        }
-        '/api/open-radmin' {
-            if ($request.HttpMethod -ne 'POST') { return Send-Json $Context @{ ok = $false; error = 'Нужен POST-запрос.' } 405 }
-            $body = Read-Body $request
-            $name = [string]$body.name
-            if ($script:Names -notcontains $name) { return Send-Json $Context @{ ok = $false; error = 'Неизвестный кокпит.' } 400 }
-            $results = Invoke-CockpitCommand @($name) '{"action":"open-radmin"}'
             return Send-Json $Context $results[$name]
         }
         '/api/launch-options' {

@@ -50,6 +50,11 @@ $script:RadminError = ''
 $script:RadminOpenedAt = ''
 $script:MinimizeCmd = $null
 $script:MinimizeError = ''
+$script:PinLoaded = $false
+$script:PinConfig = $null
+$script:PinSyncJob = $null
+$script:PinSyncNext = [datetime]::MinValue
+$script:PinSyncSummary = $null
 $script:SteamJob = $null
 $script:SteamResult = ''
 # Управляющий компьютер клуба берём из настроек (club.adminComputer). В первом клубе это SIMRACE-14, в филиале SIMRACE-1.
@@ -403,13 +408,14 @@ function Update-AgentState {
         [Environment]::Exit(0)
     }
     Update-OverlayCache
+    if ($script:PinConfig) { Update-PinSync }
     Update-Network
     if ($script:EndSessionCmd -and [datetime]::UtcNow.Ticks -ge [long]$script:EndSessionCmd.expires) {
         Complete-EndSession 'Лаунчер не подтвердил завершение сеанса.'
     }
     if ($script:MinimizeCmd -and [datetime]::UtcNow.Ticks -ge [long]$script:MinimizeCmd.expires) {
         $script:MinimizeCmd = $null
-        $script:MinimizeError = 'Лаунчер не подтвердил сворачивание.'
+        $script:MinimizeError = 'Лаунчер не подтвердил изменение состояния окна.'
         Write-Log $script:MinimizeError
     }
     if ($script:StartSessionCmd -and [datetime]::UtcNow.Ticks -ge [long]$script:StartSessionCmd.expires) {
@@ -1006,9 +1012,9 @@ function Test-AdminSource([System.Net.IPAddress]$Remote) {
 
 function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
     if ($script:CloseGameCmd -and $Request.action -in 'update','lock','unlock','reboot','shutdown','steam-games','start-session','end-session','launch-game','open-radmin') { return @{ ok = $false; error = 'Дождись закрытия игры.' } }
-    if ($script:CancelLaunchCmd -and $Request.action -in 'update', 'lock', 'unlock', 'reboot', 'shutdown', 'steam-games', 'start-session', 'end-session', 'minimize-launcher', 'launch-game', 'open-radmin') { return @{ ok = $false; error = 'Дождись отмены запуска игры.' } }
-    if ($script:RadminCmd -and $Request.action -in 'update', 'lock', 'unlock', 'reboot', 'shutdown', 'steam-games', 'start-session', 'end-session', 'minimize-launcher', 'launch-game') { return @{ ok = $false; error = 'Дождись открытия Radmin VPN.' } }
-    if ($script:LaunchGameCmd -and $Request.action -in 'update', 'lock', 'unlock', 'reboot', 'shutdown', 'steam-games', 'start-session', 'end-session', 'minimize-launcher') { return @{ ok = $false; error = 'Дождись подтверждения запуска игры.' } }
+    if ($script:CancelLaunchCmd -and $Request.action -in 'update', 'lock', 'unlock', 'reboot', 'shutdown', 'steam-games', 'start-session', 'end-session', 'minimize-launcher', 'restore-launcher', 'launch-game', 'open-radmin') { return @{ ok = $false; error = 'Дождись отмены запуска игры.' } }
+    if ($script:RadminCmd -and $Request.action -in 'update', 'lock', 'unlock', 'reboot', 'shutdown', 'steam-games', 'start-session', 'end-session', 'minimize-launcher', 'restore-launcher', 'launch-game') { return @{ ok = $false; error = 'Дождись открытия Radmin VPN.' } }
+    if ($script:LaunchGameCmd -and $Request.action -in 'update', 'lock', 'unlock', 'reboot', 'shutdown', 'steam-games', 'start-session', 'end-session', 'minimize-launcher', 'restore-launcher') { return @{ ok = $false; error = 'Дождись подтверждения запуска игры.' } }
     if ($script:StartSessionCmd -and $Request.action -in 'update', 'lock', 'unlock', 'reboot', 'shutdown', 'steam-games') {
         return @{ ok = $false; error = 'Дождись подтверждения начала сеанса.' }
     }
@@ -1048,7 +1054,9 @@ function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
                 launchingGame = [bool]$script:LaunchGameCmd
                 launchGameError = $script:LaunchGameError
                 remoteLaunch = $script:LauncherReport.remoteLaunch
-                launcherMinimizing = [bool]$script:MinimizeCmd
+                launcherRestoring = [bool]($script:MinimizeCmd -and $script:MinimizeCmd.mode -eq 'restore')
+                launcherMinimizing = [bool]($script:MinimizeCmd -and $script:MinimizeCmd.mode -ne 'restore')
+                supportsLauncherRestore = [bool]$script:LauncherReport.supportsLauncherRestore
                 launcherMinimized = [bool]($script:LauncherReport.launcherMinimized -and ((Get-Date) - $script:LauncherSeen).TotalSeconds -lt 15)
                 minimizeError = $script:MinimizeError
                 session = Get-SessionReport
@@ -1056,6 +1064,8 @@ function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
                 telemetryAt = $(if ($script:TelemetryAt) { $script:TelemetryAt.ToString('o') } else { '' })
                 lanIps = @($script:LanIps)
                 lanIpsKnown = [bool]$script:LanIpsKnown
+                pinRevision = [string]$script:PinConfig.id
+                pinPublicKey = [string]$script:PinPublicKey
                 macs = @($script:WakeMacs)
             }
         }
@@ -1063,6 +1073,11 @@ function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
             # Записи за последние дни, не больше 31
             $days = [math]::Max(1, [math]::Min(31, [int]$(if ($Request.days) { $Request.days } else { 31 })))
             return @{ ok = $true; computer = $env:COMPUTERNAME; records = @(Get-StatLines $days) }
+        }
+        'set-admin-pin' {
+            if ($env:COMPUTERNAME -ieq 'SIMRACE-14' -or $script:AdminComputer -ine 'SIMRACE-14' -or -not (Test-AdminSource $Remote)) { return @{ok=$false;error='Смена PIN принимается только от SIMRACE-14.'} }
+            Receive-LauncherPin ([string]$Request.payload)
+            return @{ok=$true;pinRevision=[string]$script:PinConfig.id}
         }
         'close-game' {
             if (-not (Test-AdminSource $Remote)) { return @{ ok = $false; error = 'Команда разрешена только управляющему ПК.' } }
@@ -1208,7 +1223,7 @@ function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
             Write-Log "Запрос обновления игр Steam с $Remote"
             return @{ ok = $true; state = $script:State }
         }
-        'minimize-launcher' {
+        { $_ -in 'minimize-launcher', 'restore-launcher' } {
             if (-not (Test-AdminSource $Remote)) {
                 Write-Log "Отказано: сворачивание лаунчера с $Remote, а не с $($script:AdminComputer)"
                 return @{ ok = $false; error = "Команда принимается только с $($script:AdminComputer)." }
@@ -1220,8 +1235,11 @@ function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
             if (-not $script:LauncherReport.PSObject.Properties['launcherMinimized']) {
                 return @{ ok = $false; error = 'Обнови лаунчер на этом кокпите.' }
             }
+            $mode = $(if ($Request.action -eq 'restore-launcher') { 'restore' } else { 'minimize' })
+            if ($mode -eq 'restore' -and -not $script:LauncherReport.supportsLauncherRestore) { return @{ ok = $false; error = 'Обнови лаунчер на этом кокпите для разворачивания.' } }
+            if ($script:MinimizeCmd -and [string]$script:MinimizeCmd.mode -ne $mode) { return @{ ok = $false; error = 'Дождись предыдущей команды окна лаунчера.' } }
             if (-not $script:MinimizeCmd) {
-                $script:MinimizeCmd = @{ id = [guid]::NewGuid().ToString('N'); expires = [string]([datetime]::UtcNow.AddSeconds(30).Ticks) }
+                $script:MinimizeCmd = @{ mode = $mode; id = [guid]::NewGuid().ToString('N'); expires = [string]([datetime]::UtcNow.AddSeconds(30).Ticks) }
                 $script:MinimizeError = ''
                 Write-Log "Запрос сворачивания лаунчера с $Remote"
             }
@@ -1304,14 +1322,175 @@ function Get-InstalledVersion {
     return 'нет данных'
 }
 
-# PIN проверяет служба. В исходниках хранится только PBKDF2-проверка, не сам PIN.
+function Test-PinConfig($Config) {
+    try {
+        return ($Config.id -match '^[a-f0-9]{32}$' -and [long]$Config.revision -gt 0 -and
+            ([Convert]::FromBase64String([string]$Config.salt)).Length -eq 16 -and
+            ([Convert]::FromBase64String([string]$Config.hash)).Length -eq 32)
+    } catch { return $false }
+}
+
+function Get-PrivatePinFile {
+    return (Join-Path (Split-Path -Parent (Get-StateFile)) 'admin-pin.dat')
+}
+
+function Protect-PinBytes([byte[]]$Bytes, [bool]$Decrypt) {
+    if ($Decrypt) { return [Security.Cryptography.ProtectedData]::Unprotect($Bytes, $null, [Security.Cryptography.DataProtectionScope]::LocalMachine) }
+    return [Security.Cryptography.ProtectedData]::Protect($Bytes, $null, [Security.Cryptography.DataProtectionScope]::LocalMachine)
+}
+
+function Get-LauncherPinConfig {
+    if ($script:PinLoaded) { return $script:PinConfig }
+    $file = Get-PrivatePinFile
+    $config = $null
+    if (Test-Path -LiteralPath $file) {
+        $clear = Protect-PinBytes ([IO.File]::ReadAllBytes($file)) $true
+        $config = [Text.Encoding]::UTF8.GetString($clear) | ConvertFrom-Json -ErrorAction Stop
+        if (-not (Test-PinConfig $config)) { throw 'Повреждена настройка PIN. Войди с паролем Windows.' }
+    }
+    $script:PinConfig = $config
+    $script:PinLoaded = $true
+    return $config
+}
+
+function Save-LauncherPinConfig($Config) {
+    if (-not (Test-PinConfig $Config)) { throw 'Некорректная настройка PIN.' }
+    $file = Get-PrivatePinFile
+    $previous = $(if (Test-Path -LiteralPath $file) { [IO.File]::ReadAllBytes($file) } else { $null })
+    $bytes = Protect-PinBytes ([Text.Encoding]::UTF8.GetBytes(($Config | ConvertTo-Json -Compress))) $false
+    $temp = "$file.new"
+    try {
+        [IO.File]::WriteAllBytes($temp, [byte[]]$bytes)
+        if (Test-Path -LiteralPath $file) { [IO.File]::Replace($temp, $file, "$file.bak") }
+        else { [IO.File]::Move($temp, $file) }
+        if ($env:SystemDrive -and $file.StartsWith("$env:SystemDrive\", [StringComparison]::OrdinalIgnoreCase)) {
+            $filter = Get-UwfFilter
+            if ($filter -and $filter.CurrentEnabled) {
+                & $script:Uwfmgr file commit $file | Out-Null
+                if ($LASTEXITCODE -ne 0) { throw 'UWF не сохранила PIN. Код не изменён.' }
+            }
+        }
+    }
+    catch {
+        if ($null -ne $previous) { [IO.File]::WriteAllBytes($file, [byte[]]$previous) }
+        elseif (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -Force }
+        throw
+    }
+    finally { foreach ($extra in @($temp, "$file.bak")) { if (Test-Path -LiteralPath $extra) { Remove-Item -LiteralPath $extra -Force } } }
+    $script:PinConfig = $Config
+    $script:PinLoaded = $true
+    $script:Token = $null
+    $script:TokenUntil = [datetime]::MinValue
+}
+
+function New-LauncherPinConfig([string]$Pin) {
+    if ($Pin -notmatch '^[0-9]{4}$') { throw 'Нужны ровно четыре цифры.' }
+    $salt = New-Object byte[] 16
+    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($salt) } finally { $rng.Dispose() }
+    $derive = [Security.Cryptography.Rfc2898DeriveBytes]::new($Pin, $salt, 100000)
+    try { $hash = $derive.GetBytes(32) } finally { $derive.Dispose() }
+    $previous = Get-LauncherPinConfig
+    $revision = [Math]::Max([datetime]::UtcNow.Ticks, ([long]$previous.revision + 1))
+    return [pscustomobject]@{ id=[guid]::NewGuid().ToString('N'); revision=[string]$revision; salt=[Convert]::ToBase64String($salt); hash=[Convert]::ToBase64String($hash) }
+}
+
+function Initialize-PinKey {
+    if (-not $script:PinKey) {
+        $script:PinKey = [Security.Cryptography.RSACryptoServiceProvider]::new(2048)
+        $script:PinKey.PersistKeyInCsp = $false
+        $script:PinPublicKey = $script:PinKey.ToXmlString($false)
+    }
+}
+
+function Receive-LauncherPin([string]$Payload) {
+    if (-not $script:PinKey -or $Payload.Length -gt 512) { throw 'Некорректная передача PIN.' }
+    $clear = $script:PinKey.Decrypt([Convert]::FromBase64String($Payload), $true)
+    $config = [Text.Encoding]::UTF8.GetString($clear) | ConvertFrom-Json -ErrorAction Stop
+    if (-not (Test-PinConfig $config)) { throw 'Некорректная настройка PIN.' }
+    $current = Get-LauncherPinConfig
+    if ($current -and [long]$config.revision -le [long]$current.revision) {
+        if ($config.id -ceq $current.id -and $config.hash -ceq $current.hash -and $config.salt -ceq $current.salt) { return }
+        throw 'Устаревшая настройка PIN отклонена.'
+    }
+    Save-LauncherPinConfig $config
+}
+
+# Only PC 14 sends updates. Worker uses the existing bounded identity-checked transport.
+# No PIN/verifier is exposed by status or sent unencrypted over the network.
+function Update-PinSync {
+    if ($env:COMPUTERNAME -ine 'SIMRACE-14' -or $script:AdminComputer -ine 'SIMRACE-14') { return }
+    try { $config = Get-LauncherPinConfig } catch { return }
+    if (-not $config) { return }
+    if ($script:PinSyncJob -and $script:PinSyncJob.Async.IsCompleted) {
+        $job = $script:PinSyncJob; $script:PinSyncJob = $null
+        try {
+            $result = @($job.Ps.EndInvoke($job.Async))[0]
+            if ($result -and $job.Revision -eq $config.id) { $script:PinSyncSummary = $result }
+        } catch { $script:PinSyncSummary = @{ updated=0; total=0; error='Ошибка синхронизации PIN. Повторим автоматически.' } }
+        finally { $job.Ps.Dispose() }
+    }
+    if ($script:PinSyncJob -or (Get-Date) -lt $script:PinSyncNext) { return }
+    $script:PinSyncNext = (Get-Date).AddSeconds(30)
+    try {
+        $club = (Get-Content (Join-Path $script:Root 'apps.json') -Raw -Encoding UTF8 | ConvertFrom-Json).club
+        $count = $(if ($club.computers) { [int]$club.computers } else { 14 })
+        $names = @(1..$count | ForEach-Object { "SIMRACE-$_" } | Where-Object { $_ -ine $env:COMPUTERNAME })
+        . (Join-Path $script:Root 'CockpitNetwork.ps1')
+        $addressFile = $(if (Test-Path 'Z:\') { 'Z:\SIMRACE\fleet-addresses.json' } else { Join-Path $env:ProgramData 'SIMRACE\fleet-addresses.json' })
+        $worker = [powershell]::Create()
+        [void]$worker.AddScript({
+            param($Names,$Config,$Transport,$Port,$AddressFile,$ProfileFile,$Admin,$Count)
+            $query = [scriptblock]::Create($Transport)
+            $initial = & $query $Names $Port '{"action":"status"}' '' @{} $AddressFile $ProfileFile $Admin $Count
+            $lines=@{}; $done=@(); $errors=@{}
+            foreach ($name in $Names) {
+                try {
+                    $data = $initial.Results[$name] | ConvertFrom-Json -ErrorAction Stop
+                    if (-not $data.ok) { throw 'Нет связи' }
+                    if ($data.pinRevision -ceq $Config.id) { $done += $name; continue }
+                    if (-not $data.pinPublicKey) { throw 'Обнови агент кокпита' }
+                    $rsa = [Security.Cryptography.RSACryptoServiceProvider]::new(2048)
+                    $rsa.PersistKeyInCsp = $false
+                    try {
+                        $rsa.FromXmlString([string]$data.pinPublicKey)
+                        $cipher = $rsa.Encrypt([Text.Encoding]::UTF8.GetBytes(($Config | ConvertTo-Json -Compress)), $true)
+                        $lines[$name] = @{action='set-admin-pin';payload=[Convert]::ToBase64String($cipher)} | ConvertTo-Json -Compress
+                    } finally { $rsa.Dispose() }
+                } catch { $errors[$name]=$_.Exception.Message }
+            }
+            if ($lines.Count) {
+                $sent = & $query @($lines.Keys) $Port '{"action":"status"}' '' $lines $AddressFile $ProfileFile $Admin $Count
+                foreach ($name in $lines.Keys) {
+                    try {
+                        $reply = $sent.Results[$name] | ConvertFrom-Json -ErrorAction Stop
+                        if (-not $reply.ok -or $reply.pinRevision -cne $Config.id) { throw 'PIN пока не подтверждён' }
+                        $done += $name
+                    } catch { $errors[$name]=$_.Exception.Message }
+                }
+            }
+            return @{updated=$done.Count;total=$Names.Count;pending=@($Names | Where-Object { $done -notcontains $_ });errors=$errors}
+        }).AddArgument($names).AddArgument($config).AddArgument($script:QueryScript.ToString()).AddArgument($script:NetPort).AddArgument($addressFile).AddArgument((Join-Path $script:Root 'cockpit-networks.json')).AddArgument($script:AdminComputer).AddArgument($count)
+        $script:PinSyncJob = @{Ps=$worker;Async=$worker.BeginInvoke();Revision=$config.id}
+    }
+    catch {
+        if ($worker) { $worker.Dispose() }
+        $script:PinSyncSummary = @{ updated=0;total=0;error='Не удалось начать синхронизацию PIN. Повторим автоматически.' }
+    }
+}
+
+# Default verifier is used only before the first local PIN change. Custom verifier lives outside update files.
 function Test-LauncherPin([string]$Pin) {
-    if ($Pin -notmatch '^\d{4}$') { return $false }
+    if ($Pin -notmatch '^[0-9]{4}$') { return $false }
     $salt = [Convert]::FromBase64String('hh+RIjdnG9R85uTFOqIdTw==')
+    $expected = $null
+    $configured = Get-LauncherPinConfig
+    if ($configured) { $salt = [Convert]::FromBase64String([string]$configured.salt) }
     $derive = [System.Security.Cryptography.Rfc2898DeriveBytes]::new($Pin, $salt, 100000)
     try {
         $actual = $derive.GetBytes(32)
         $expected = [byte[]]@(0x4a,0xf7,0xd6,0x86,0x0f,0xbc,0x40,0x3e,0x63,0x6a,0x8f,0xf6,0xb7,0x6c,0xd2,0x23,0x15,0x85,0x91,0x4d,0x16,0xc7,0x81,0xbb,0x49,0xc6,0xd7,0xaf,0xb5,0x75,0x05,0xe3)
+        if ($configured) { $expected = [Convert]::FromBase64String([string]$configured.hash) }
         $difference = 0
         for ($i = 0; $i -lt $actual.Length; $i++) { $difference = $difference -bor ($actual[$i] -bxor $expected[$i]) }
         return $difference -eq 0
@@ -1379,7 +1558,7 @@ function Invoke-Request($Request) {
             if ($script:MinimizeCmd -and [string]$Request.minimizeAck -eq $script:MinimizeCmd.id) {
                 $script:MinimizeCmd = $null
                 $script:MinimizeError = [string]$Request.minimizeError
-                Write-Log $(if ($script:MinimizeError) { $script:MinimizeError } else { 'Лаунчер подтвердил сворачивание' })
+                Write-Log $(if ($script:MinimizeError) { $script:MinimizeError } else { 'Лаунчер подтвердил состояние окна' })
             }
             elseif ($Request.launcherMinimized) { $script:MinimizeError = '' }
             $filter = $script:StatusFilter
@@ -1399,6 +1578,22 @@ function Invoke-Request($Request) {
             if ($null -ne $Request.wallMinutes) { $entry.wallMinutes = [double]$Request.wallMinutes }
             Add-StatLine ($entry | ConvertTo-Json -Compress)
             return @{ ok = $true }
+        }
+        'pin-status' {
+            Test-Token $Request
+            if ($env:COMPUTERNAME -ine 'SIMRACE-14') { throw 'Смена PIN доступна на SIMRACE-14.' }
+            return @{ok=$true;sync=$script:PinSyncSummary}
+        }
+        'change-pin' {
+            Test-Token $Request
+            if ($env:COMPUTERNAME -ine 'SIMRACE-14' -or $script:AdminComputer -ine 'SIMRACE-14') { throw 'Смена PIN доступна на SIMRACE-14.' }
+            if (-not (Test-LauncherPin ([string]$Request.currentPin))) { throw 'Неверный текущий PIN.' }
+            $config = New-LauncherPinConfig ([string]$Request.newPin)
+            Save-LauncherPinConfig $config
+            $script:PinSyncNext = [datetime]::MinValue
+            $script:PinSyncSummary = @{updated=0;total=0;pending=@();error='Начинается синхронизация'}
+            Write-Log 'PIN администратора изменён. Синхронизация запланирована.'
+            return @{ok=$true}
         }
         'auth-pin' {
             if (-not (Test-LauncherPin ([string]$Request.pin))) {
@@ -1510,6 +1705,9 @@ try { Set-WakeOnLan }
 catch { Write-Log "Ошибка настройки Wake-on-LAN: $_" }
 try { if ((Get-Pending) -notlike 'steam-games*') { Set-SteamUpdateOnLaunch } }
 catch { Write-Log "Ошибка настройки обновлений Steam: $_" }
+
+try { Initialize-PinKey; $null = Get-LauncherPinConfig }
+catch { Write-Log 'Не удалось прочитать настройку PIN. Доступен вход с паролем Windows.' }
 
 # Сетевые команды из локальной сети
 try {

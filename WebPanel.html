@@ -99,7 +99,7 @@
   <div class="actions">
     <button class="btn primary" data-action="update">Обновить лаунчер</button>
     <button class="btn" data-action="steam-games">Обновить игры Steam</button>
-    <button class="btn" data-action="minimize-launcher">Свернуть лаунчер</button>
+    <button id="launcherWindow" class="btn" data-action="minimize-launcher">Свернуть лаунчер</button>
     <button class="btn danger" data-action="end-session">Завершить сеанс</button>
     <button class="btn" data-action="start-session">Начать сеанс</button>
     <button class="btn" data-action="lock">Заблокировать</button>
@@ -150,6 +150,7 @@ const COMMANDS = {
   'end-session': { verb: 'Завершить сеанс на', note: 'Запущенная игра закроется. Уже поставленная в очередь команда продолжится после завершения.', immediate: true },
   'start-session': { verb: 'Начать сеанс на', note: 'На свободных кокпитах запустится таймер. Уже начатые сеансы продолжатся с прежним временем.', immediate: true },
   'minimize-launcher': { verb: 'Свернуть лаунчер на', note: 'Лаунчер свернётся сразу. Текущий сеанс и запущенная игра продолжатся.', immediate: true },
+  'restore-launcher': { verb: 'Развернуть лаунчер на', note: 'Окно лаунчера вернётся на экран. Текущий сеанс и игра продолжатся.', immediate: true },
   lock:     { verb: 'Заблокировать', note: 'Включится защита UWF, компьютеры перезагрузятся.', done: 'заблокируются' },
   unlock:   { verb: 'РАЗБЛОКИРОВАТЬ', note: 'Защита выключится. Пока она выключена, всё, что сделают на компьютере, сохранится. Не забудь заблокировать обратно.', done: 'разблокируются' },
   reboot:   { verb: 'Перезагрузить', note: 'Компьютеры перезагрузятся.', done: 'перезагрузятся' },
@@ -205,6 +206,15 @@ function health(data) {
 
 function gb(mb) { return (mb / 1024).toFixed(mb >= 10240 ? 0 : 1).replace('.', ','); }
 
+function updateLauncherWindowButton() {
+  const names = [...selected];
+  const restore = names.length > 0 && names.every(n => state.rows[n]?.ok && state.rows[n].launcherMinimized);
+  const button = $('launcherWindow');
+  button.dataset.action = restore ? 'restore-launcher' : 'minimize-launcher';
+  button.textContent = restore ? 'Развернуть лаунчер' : 'Свернуть лаунчер';
+  button.title = restore ? 'Развернуть лаунчер на выбранных кокпитах' : 'Свернуть лаунчер на выбранных кокпитах';
+}
+
 function lanIpMarkup(name, data) {
   if (data?.ok) {
     const addresses = [...new Set((Array.isArray(data.lanIps) ? data.lanIps : []).filter(ip => typeof ip === 'string' && /^192\.168\.\d{1,3}\.\d{1,3}$/.test(ip) && ip.split('.').every(n => +n <= 255)))];
@@ -256,7 +266,8 @@ function render() {
       default: now = game ? `игра: ${game}` : d.busy || (d.uwfNow && d.steamResult) || 'свободен';
     }
     nowColor = d.state && d.state !== 'idle' ? 'var(--amber)' : game ? '#fff' : d.busy ? '#b4b8bc' : 'var(--green)';
-    if (d.launcherMinimizing) { now = 'сворачивается лаунчер'; nowColor = 'var(--amber)'; }
+    if (d.launcherRestoring) { now = 'разворачивается лаунчер'; nowColor = 'var(--amber)'; }
+    else if (d.launcherMinimizing) { now = 'сворачивается лаунчер'; nowColor = 'var(--amber)'; }
     else if (d.minimizeError) { now = d.minimizeError; nowColor = '#ff6a55'; }
     else if (d.launcherMinimized) { now = now === 'свободен' ? 'лаунчер свёрнут' : `${now} · лаунчер свёрнут`; }
     if (d.volumeError) { now = d.volumeError; nowColor = '#ff6a55'; }
@@ -264,9 +275,6 @@ function render() {
     if (d.endingSession) { now = 'завершается сеанс'; nowColor = 'var(--amber)'; }
     else if (d.startingSession) { now = 'начинается сеанс'; nowColor = 'var(--amber)'; }
     else if (d.startSessionError) { now = d.startSessionError; nowColor = '#ff6a55'; }
-    if (d.radminOpenedAt && !game) { now = 'Radmin VPN открыт в ' + d.radminOpenedAt; nowColor = 'var(--green)'; }
-    if (d.radminError) { now = 'Radmin VPN: ' + d.radminError; nowColor = '#ff6a55'; }
-    if (d.openingRadmin) { now = 'открывается Radmin VPN'; nowColor = 'var(--amber)'; }
     if (d.launchingGame) { now = 'команда запуска отправлена'; nowColor = 'var(--amber)'; }
     else if (d.launchGameError) { now = d.launchGameError; nowColor = '#ff6a55'; }
     else if (d.remoteLaunch && d.remoteLaunch.state !== 'finished' && (!game || d.remoteLaunch.state === 'running')) { now = `${d.remoteLaunch.message}${d.remoteLaunch.game ? ' · ' + d.remoteLaunch.game : ''}`; nowColor = d.remoteLaunch.state === 'error' ? '#ff6a55' : d.remoteLaunch.state === 'running' ? '#fff' : 'var(--amber)'; }
@@ -285,10 +293,11 @@ function render() {
       <td style="color:${pageColor}">${page}</td>
       <td style="color:${sessionColor}">${session}</td>
       <td style="color:${nowColor}" title="${esc(now)}">${esc(now)}</td>
-      <td>${game && d.gameRunning && d.supportsGameClose ? `<button class="launch-button" data-close-game="${name}" data-game-target="${esc(d.gameTarget)}" ${d.closingGame ? 'disabled' : ''}>Закрыть игру</button>` : ''}${canCancelLaunch ? `<button class="launch-button" data-cancel-launch="${name}" data-launch-id="${esc(d.pendingLaunchId)}" ${d.cancellingLaunch ? 'disabled' : ''}>Отменить запуск</button>` : ''}<button class="launch-button" data-radmin="${name}" ${d.supportsRemoteRadmin && !d.openingRadmin ? '' : 'disabled'} title="Запустить или открыть Radmin VPN на кокпите">Radmin</button><button class="launch-button" data-launch="${name}" ${d.supportsRemoteLaunch && !game && !d.launchingGame && d.state === 'idle' ? '' : 'disabled'} title="Выбрать игру">▶ Игра</button><button class="vol" data-volume="${name}" ${s ? '' : 'disabled'} title="Громкость на ${name}"><svg viewBox="0 0 22 22" width="22" height="22"><path d="${ICONS.speaker}" fill="none" stroke="#c9ccd0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></td>
+      <td>${game && d.gameRunning && d.supportsGameClose ? `<button class="launch-button" data-close-game="${name}" data-game-target="${esc(d.gameTarget)}" ${d.closingGame ? 'disabled' : ''}>Закрыть игру</button>` : ''}${canCancelLaunch ? `<button class="launch-button" data-cancel-launch="${name}" data-launch-id="${esc(d.pendingLaunchId)}" ${d.cancellingLaunch ? 'disabled' : ''}>Отменить запуск</button>` : ''}<button class="launch-button" data-launch="${name}" ${d.supportsRemoteLaunch && !game && !d.launchingGame && d.state === 'idle' ? '' : 'disabled'} title="Выбрать игру">▶ Игра</button><button class="vol" data-volume="${name}" ${s ? '' : 'disabled'} title="Громкость на ${name}"><svg viewBox="0 0 22 22" width="22" height="22"><path d="${ICONS.speaker}" fill="none" stroke="#c9ccd0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></td>
     </tr>`);
   }
   $('rows').innerHTML = rows.join('');
+  updateLauncherWindowButton();
   $('latest').textContent = state.latest ? `Последняя версия: ${state.latest}${state.at ? ' · обновлено ' + state.at : ''}` : '';
   if (!statusHold || Date.now() > statusHold) {
     const online = NAMES.filter(n => state.rows[n] && state.rows[n].ok).length;
@@ -314,7 +323,7 @@ async function refresh() {
     }
   } catch (e) {
     connectionFailed = true;
-    document.querySelectorAll('.actions .btn, [data-launch], [data-radmin], [data-cancel-launch], [data-close-game], [data-volume]').forEach(b => b.disabled = true);
+    document.querySelectorAll('.actions .btn, [data-launch], [data-cancel-launch], [data-close-game], [data-volume]').forEach(b => b.disabled = true);
     setStatus('Нет связи с управляющим компьютером. Данные устарели: ' + e.message, 15000);
   } finally { refreshing = false; }
 }
@@ -427,17 +436,6 @@ $('rows').addEventListener('click', async e => {
     const data = await api('/api/cancel-launch', { name: button.dataset.cancelLaunch, launchId: button.dataset.launchId });
     if (!data.ok) throw new Error(data.error || 'Отмена не выполнена');
     setStatus('Отменяю запуск на ' + button.dataset.cancelLaunch + '.', 10000);
-  } catch (err) { setStatus(err.message, 15000); }
-  refresh();
-});
-$('rows').addEventListener('click', async e => {
-  const button = e.target.closest('[data-radmin]');
-  if (!button || button.disabled || !requireFreshState()) return;
-  button.disabled = true;
-  try {
-    const data = await api('/api/open-radmin', { name: button.dataset.radmin });
-    if (!data.ok) throw new Error(data.error || 'Кокпит не ответил');
-    setStatus('Команда открытия Radmin VPN отправлена на ' + button.dataset.radmin + '.', 10000);
   } catch (err) { setStatus(err.message, 15000); }
   refresh();
 });
