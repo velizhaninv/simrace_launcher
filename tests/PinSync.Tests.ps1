@@ -39,6 +39,8 @@ try {
  Assert ([long]$newConfig.revision -gt [long]$config.revision) 'Revision did not advance'
  Assert (-not ($script:Logs -match '7319|8642')) 'PIN leaked into logs'
  if($env:OS -eq 'Windows_NT'){
+  $originalDrive=$env:SystemDrive
+  $env:SystemDrive=Split-Path -Qualifier $script:PinFile
   function Get-UwfFilter{[pscustomobject]@{CurrentEnabled=$true}}
   function Invoke-TestPinCommit{$global:LASTEXITCODE=5}
   $script:Uwfmgr='Invoke-TestPinCommit'
@@ -48,6 +50,7 @@ try {
   $script:PinLoaded=$false;$script:PinConfig=$null
   Assert (Test-LauncherPin '8642') 'Failed commit changed persisted PIN'
   function Get-UwfFilter{[pscustomobject]@{CurrentEnabled=$false}}
+  $env:SystemDrive=$originalDrive
  }
 
 
@@ -123,6 +126,7 @@ $script:QueryScript={
  [IO.File]::WriteAllBytes($script:PinFile,[byte[]]@(1,2,3));$script:PinLoaded=$false;$script:PinConfig=$null
  Throws {Get-LauncherPinConfig} 'Corrupt storage silently fell back to default'
 } finally {
+ if($originalDrive){$env:SystemDrive=$originalDrive}
  $env:COMPUTERNAME=$savedName;$env:ProgramData=$savedData
  if($script:PinSyncJob){$script:PinSyncJob.Ps.Stop();$script:PinSyncJob.Ps.Dispose()}
  if($script:PinKey){$script:PinKey.Dispose()}

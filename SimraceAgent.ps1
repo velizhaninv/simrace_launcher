@@ -1335,6 +1335,7 @@ function Get-PrivatePinFile {
 }
 
 function Protect-PinBytes([byte[]]$Bytes, [bool]$Decrypt) {
+    Add-Type -AssemblyName System.Security
     if ($Decrypt) { return [Security.Cryptography.ProtectedData]::Unprotect($Bytes, $null, [Security.Cryptography.DataProtectionScope]::LocalMachine) }
     return [Security.Cryptography.ProtectedData]::Protect($Bytes, $null, [Security.Cryptography.DataProtectionScope]::LocalMachine)
 }
