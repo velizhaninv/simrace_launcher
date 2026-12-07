@@ -279,6 +279,22 @@ foreach ($name in $script:Names) {
     $row.Health = @{ Panel = $health; Icons = $icons }
     # Имя кокпита краснеет, когда защита выключена: такой кокпит нужно заблокировать обратно
     $row | Add-Member -NotePropertyName NameCell -NotePropertyValue (New-Cell $grid 1 $name '#FFFFFF' $true)
+    # Keep IP below the cockpit name, without shifting the existing columns.
+    [void]$grid.Children.Remove($row.NameCell)
+    $nameBox = New-Object System.Windows.Controls.StackPanel
+    $nameBox.VerticalAlignment = 'Center'
+    [void]$nameBox.Children.Add($row.NameCell)
+    $ipCell = New-Object System.Windows.Controls.TextBlock
+    $ipCell.Text = 'IP: неизвестен'
+    $ipCell.FontSize = 12
+    $ipCell.Foreground = New-Brush '#8E949B'
+    $ipCell.Margin = New-Object System.Windows.Thickness(6,2,6,0)
+    $ipCell.TextWrapping = 'Wrap'
+    [void]$nameBox.Children.Add($ipCell)
+    [System.Windows.Controls.Grid]::SetColumn($nameBox,1)
+    [void]$grid.Children.Add($nameBox)
+    $row | Add-Member NoteProperty IpCell $ipCell
+    $row | Add-Member NoteProperty LastLanIps @()
     $border.Child = $grid
     [void]$Rows.Children.Add($border)
     $script:RowMap[$name] = $row
@@ -394,9 +410,27 @@ function Start-Wake {
     foreach ($name in $sent) { $script:RowMap[$name].Check.IsChecked = $false }
 }
 
+function Update-LanIpCell($Row, $Data, [bool]$Online) {
+    if ($Online) {
+        $Row.LastLanIps = @($Data.lanIps | Where-Object {
+            $ip = $null
+            [string]$_ -match '^192\.168\.\d{1,3}\.\d{1,3}$' -and [Net.IPAddress]::TryParse([string]$_,[ref]$ip)
+        } | Sort-Object -Unique)
+    }
+    if (@($Row.LastLanIps).Count) {
+        $Row.IpCell.Text = $Row.LastLanIps -join "`n"
+        $Row.IpCell.ToolTip = $(if ($Online) { 'Локальный IP физического сетевого адаптера' } else { 'Последний полученный IP. Кокпит сейчас не на связи.' })
+    }
+    else {
+        $Row.IpCell.Text = $(if (-not $Online) { 'IP: неизвестен' } elseif ($Data.lanIpsKnown -eq $true) { 'Нет IP 192.168…' } elseif ($Data.lanIpsKnown -eq $false) { 'IP: определяется' } else { 'IP: обновите агент' })
+        $Row.IpCell.ToolTip = 'Адрес сообщает агент кокпита. Адреса VPN не отображаются.'
+    }
+}
+
 function Show-Result($Row, $Answer, [string]$Latest) {
     $data = $null
     if ($Answer) { try { $data = $Answer | ConvertFrom-Json } catch { } }
+    Update-LanIpCell $Row $data ([bool]($data -and $data.ok))
     if (-not $data -or -not $data.ok) {
         $Row.Online = $false
         $Row.Health.Panel.Visibility = 'Collapsed'

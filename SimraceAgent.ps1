@@ -342,6 +342,11 @@ function Update-OverlayCache {
                 if ($result.OverlayOk) { $script:OverlayData = $result.Overlay }
                 if ($result.PagesOk) { $script:OverlayData.pages = @($result.Pages) }
                 if ($result.MacsOk) { $script:WakeMacs = @($result.Macs); $script:WakeMacsUntil = (Get-Date).AddMinutes(10) }
+                if ($result.LanIpsOk) {
+                    $script:LanIps = @($result.LanIps)
+                    $script:LanIpsKnown = $true
+                }
+                else { $script:LanIps = @(); $script:LanIpsKnown = $false }
                 $script:TelemetryAt = Get-Date
             }
         }
@@ -352,7 +357,17 @@ function Update-OverlayCache {
     if ((Get-Date) -lt $script:OverlayNext) { return }
     $worker = [powershell]::Create()
     [void]$worker.AddScript({
-        $r = @{ Filter = $null; OverlayOk = $false; PagesOk = $false; MacsOk = $false }
+        function Select-LanIPv4($Adapters, $Configurations) {
+            $connected = @($Adapters | Where-Object { $_.PhysicalAdapter -eq $true -and $_.NetConnectionStatus -eq 2 } | ForEach-Object { $_.Index })
+            return @(foreach ($config in $Configurations) {
+                if (-not $config.IPEnabled -or $connected -notcontains $config.Index) { continue }
+                foreach ($address in @($config.IPAddress)) {
+                    $ip = $null
+                    if ([string]$address -match '^192\.168\.\d{1,3}\.\d{1,3}$' -and [Net.IPAddress]::TryParse([string]$address,[ref]$ip) -and $ip.AddressFamily -eq [Net.Sockets.AddressFamily]::InterNetwork) { $ip.ToString() }
+                }
+            }) | Sort-Object -Unique
+        }
+        $r = @{ Filter = $null; OverlayOk = $false; PagesOk = $false; MacsOk = $false; LanIpsOk = $false; LanIps = @() }
         try {
             $f = Get-CimInstance -Namespace 'root\standardcimv2\embedded' -ClassName UWF_Filter -OperationTimeoutSec 3 -ErrorAction Stop
             if ($f) { $r.Filter = [pscustomobject]@{ CurrentEnabled = [bool]$f.CurrentEnabled; NextEnabled = [bool]$f.NextEnabled } }
@@ -362,7 +377,14 @@ function Update-OverlayCache {
             if ($o) { $r.Overlay = @{ ok = $true; enabled = [bool]$r.Filter.CurrentEnabled; usedMb = [double]$o.OverlayConsumption; freeMb = [double]$o.AvailableSpace }; $r.OverlayOk = $true }
         } catch { }
         try { $r.Pages = @(Get-CimInstance Win32_PageFileUsage -OperationTimeoutSec 3 -ErrorAction Stop | ForEach-Object { "$($_.Name)|$($_.AllocatedBaseSize)" }); $r.PagesOk = $true } catch { }
-        try { $r.Macs = @(Get-CimInstance Win32_NetworkAdapter -Filter 'PhysicalAdapter = True AND AdapterTypeID = 0' -OperationTimeoutSec 3 -ErrorAction Stop | Where-Object { $_.MACAddress } | ForEach-Object { $_.MACAddress }); $r.MacsOk = $true } catch { }
+        try {
+            $adapters = @(Get-CimInstance Win32_NetworkAdapter -Filter 'PhysicalAdapter = True' -OperationTimeoutSec 3 -ErrorAction Stop)
+            $r.Macs = @($adapters | Where-Object { $_.AdapterTypeID -eq 0 -and $_.MACAddress } | ForEach-Object { $_.MACAddress })
+            $r.MacsOk = $true
+            $configurations = @(Get-CimInstance Win32_NetworkAdapterConfiguration -Filter 'IPEnabled = True' -OperationTimeoutSec 3 -ErrorAction Stop)
+            $r.LanIps = @(Select-LanIPv4 $adapters $configurations)
+            $r.LanIpsOk = $true
+        } catch { }
         return $r
     })
     try { $script:TelemetryJob = @{ Ps = $worker; Async = $worker.BeginInvoke() } }
@@ -691,6 +713,8 @@ function Get-StatLines([int]$Days) {
 
 # ---------- Включение по сети ----------
 # MAC-адреса проводных сетевых карт: по ним SIMRACE-14 будит выключенный кокпит
+$script:LanIps = @()
+$script:LanIpsKnown = $false
 $script:WakeMacs = @()
 $script:WakeMacsUntil = [datetime]::MinValue
 function Get-WakeMacs {
@@ -1030,6 +1054,8 @@ function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
                 session = Get-SessionReport
                 uwfKnown = [bool]$filter
                 telemetryAt = $(if ($script:TelemetryAt) { $script:TelemetryAt.ToString('o') } else { '' })
+                lanIps = @($script:LanIps)
+                lanIpsKnown = [bool]$script:LanIpsKnown
                 macs = @($script:WakeMacs)
             }
         }

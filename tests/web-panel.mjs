@@ -80,6 +80,22 @@ async function fixture(){
  f.route['/api/login']=()=>({status:401,body:{ok:false,error:'Synthetic incorrect password'}});f.document.getElementById('password').value='synthetic';await f.document.getElementById('loginForm').onsubmit({preventDefault(){}});
  check('LOGIN-rejected-error','Synthetic incorrect password',f.document.getElementById('loginError').textContent);check('LOGIN-rejected-clears-password','',f.document.getElementById('password').value);
 }
+
+{
+ const f=await fixture();
+ const ipNode=()=>f.document.querySelector('[data-name="SIMRACE-TEST"]').closest('tr').querySelector('.lan-ip');
+ check('LAN-old-agent-hint',true,ipNode().textContent.includes('обновите агент'));
+ f.state.rows['SIMRACE-TEST'].lanIps=['192.168.1.80','26.6.226.99','100.108.1.1','192.168.999.1','192.168.1.1<img>','192.168.1.80'];
+ f.state.rows['SIMRACE-TEST'].lanIpsKnown=true;await f.run('refresh()');
+ check('LAN-display-physical-IP','192.168.1.80',ipNode().textContent);
+ f.state.rows['SIMRACE-TEST'].lanIps=['192.168.1.81'];await f.run('refresh()');
+ check('LAN-DHCP-change','192.168.1.81',ipNode().textContent);
+ f.state.rows['SIMRACE-TEST']={ok:false,error:'Synthetic offline'};await f.run('refresh()');
+ check('LAN-offline-last-known','192.168.1.81',ipNode().textContent);
+ check('LAN-offline-labelled',true,ipNode().title.includes('Последний'));
+ f.state.rows['SIMRACE-TEST']={ok:true,version:'fixture',state:'idle',lanIps:[],lanIpsKnown:true};await f.run('refresh()');
+ check('LAN-removed-address-cleared',true,ipNode().textContent.startsWith('Нет IP'));
+}
 fs.writeFileSync(new URL('web-results.json',output),JSON.stringify(cases,null,2));
 console.log(`CASES=${cases.length} FAILURES=${cases.filter(c=>!c.pass).length}`);
 if(cases.some(c=>!c.pass)) process.exitCode=1;
