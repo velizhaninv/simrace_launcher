@@ -35,3 +35,5 @@ jobs:
         run: npm install --prefix "$RUNNER_TEMP/simrace-dom" --ignore-scripts --no-audit --no-fund linkedom@0.18.12
       - name: Web panel events and refusal paths
         run: LINKEDOM_PATH="$RUNNER_TEMP/simrace-dom/node_modules/linkedom/worker.js" node tests/web-panel.mjs
+      - name: System management panel events and refusal paths
+        run: LINKEDOM_PATH="$RUNNER_TEMP/simrace-dom/node_modules/linkedom/worker.js" node tests/system-panel.mjs

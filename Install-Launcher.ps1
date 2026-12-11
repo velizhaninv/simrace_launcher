@@ -237,7 +237,7 @@ if ($Uninstall) {
 }
 
 # Validate the complete package before replacing any installed file.
-$packageFiles = @('SimraceLauncher.ps1', 'LauncherSettings.ps1', 'Settings-Launcher.cmd', 'Start-Launcher.cmd', 'Fleet.ps1', 'Fleet.cmd', 'Stats.ps1', 'Stats.cmd', 'WebPanel.ps1', 'WebPanel.html', 'Test-CockpitNetwork.ps1', 'CockpitNetwork.ps1', 'cockpit-networks.json', 'UwfPanel.ps1', 'SimraceAgent.ps1', 'Update-Apply.ps1', 'version.txt', 'apps.json', 'facts.txt', 'logo.png', 'background.jpg', 'dash.png', 'dash-off.png', 'qr-telegram.png', 'qr-site.png', 'wheel-nardi.png', 'wheel-cs.png', 'wheel-ks.png')
+$packageFiles = @('SimraceLauncher.ps1', 'LauncherSettings.ps1', 'Settings-Launcher.cmd', 'Start-Launcher.cmd', 'Fleet.ps1', 'Fleet.cmd', 'Stats.ps1', 'Stats.cmd', 'WebPanel.ps1', 'WebPanel.html', 'SystemPanel.html', 'SystemManagement.ps1', 'SystemOperations.ps1', 'StartupManagement.ps1', 'WindowsUpdateLock.ps1', 'Test-CockpitNetwork.ps1', 'CockpitNetwork.ps1', 'cockpit-networks.json', 'UwfPanel.ps1', 'SimraceAgent.ps1', 'Update-Apply.ps1', 'version.txt', 'apps.json', 'facts.txt', 'logo.png', 'background.jpg', 'dash.png', 'dash-off.png', 'qr-telegram.png', 'qr-site.png', 'wheel-nardi.png', 'wheel-cs.png', 'wheel-ks.png')
 function Test-InstallPackage([string]$SourceRoot, [string[]]$Files) {
     foreach ($file in $Files) {
         $source = Join-Path $SourceRoot $file

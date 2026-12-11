@@ -407,6 +407,7 @@ function Update-AgentState {
         try { if ($script:Listener) { $script:Listener.Stop() } } catch { }
         [Environment]::Exit(0)
     }
+    if ($script:SystemManagementAvailable) { Update-SystemManagement }
     Update-OverlayCache
     if ($script:PinConfig) { Update-PinSync }
     Update-Network
@@ -500,6 +501,7 @@ function Request-LauncherRestart {
 # Чем занят кокпит. Пустая строка: свободен.
 # Ограничитель один: сеанс в лаунчере. Сеанс завершён — можно обновлять.
 function Get-BusyReason {
+    if ($script:SystemManagementAvailable -and (Test-SystemBusy)) { return 'выполняется системная операция' }
     if ($script:CloseGameCmd) { return 'закрывается игра' }
     if ($script:CancelLaunchCmd) { return 'отменяется запуск игры' }
     if ($script:LaunchGameCmd) { return 'запускается игра' }
@@ -1011,6 +1013,17 @@ function Test-AdminSource([System.Net.IPAddress]$Remote) {
 }
 
 function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
+    if ($Request.action -in 'system-command','system-details') {
+        if (-not (Test-AdminSource $Remote)) { return @{ok=$false;error='Доступ только с управляющего ПК'} }
+        if (-not $script:SystemManagementAvailable) { return @{ok=$false;error='Обнови агент: системное управление недоступно'} }
+        if ($Request.action -eq 'system-details') {
+            $record=$script:SystemLast
+            if (-not $record -or $record.id -cne [string]$Request.operationId) { return @{ok=$false;error='Результат отсутствует или заменён. Обнови данные'} }
+            return @{ok=$true;operation=(Get-SystemOperationSnapshot);result=$record.result}
+        }
+        return Start-SystemOperation $Request ("$Remote/" + ([string]$Request.initiator).Substring(0,[Math]::Min(80,([string]$Request.initiator).Length)))
+    }
+    if ($script:SystemManagementAvailable -and (Test-SystemBusy) -and $Request.action -notin 'status','stats','launch-options') { return @{ok=$false;error='Дождись завершения системной операции'} }
     if ($script:CloseGameCmd -and $Request.action -in 'update','lock','unlock','reboot','shutdown','steam-games','start-session','end-session','launch-game','open-radmin') { return @{ ok = $false; error = 'Дождись закрытия игры.' } }
     if ($script:CancelLaunchCmd -and $Request.action -in 'update', 'lock', 'unlock', 'reboot', 'shutdown', 'steam-games', 'start-session', 'end-session', 'minimize-launcher', 'restore-launcher', 'launch-game', 'open-radmin') { return @{ ok = $false; error = 'Дождись отмены запуска игры.' } }
     if ($script:RadminCmd -and $Request.action -in 'update', 'lock', 'unlock', 'reboot', 'shutdown', 'steam-games', 'start-session', 'end-session', 'minimize-launcher', 'restore-launcher', 'launch-game') { return @{ ok = $false; error = 'Дождись открытия Radmin VPN.' } }
@@ -1023,6 +1036,10 @@ function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
             $filter = $script:StatusFilter
             $data = $script:OverlayData
             return @{
+                observedAt = [datetime]::UtcNow.ToString('o')
+                supportsSystemManagement = [bool]$script:SystemManagementAvailable
+                systemOperation = $(if($script:SystemManagementAvailable){Get-SystemOperationSnapshot}else{$null})
+                systemUpdateLock = $script:SystemTelemetry
                 ok = $true; computer = $env:COMPUTERNAME; version = Get-InstalledVersion; state = $script:State
                 message = $script:Message; updateOk = $script:UpdateOk
                 steamResult = $script:SteamResult
@@ -1505,6 +1522,7 @@ function Test-Token($Request) {
 }
 
 function Invoke-Request($Request) {
+    if ($script:SystemManagementAvailable -and (Test-SystemBusy) -and $Request.action -in 'update','uwf','decide','reboot','shutdown') { throw 'Дождись завершения системной операции' }
     if ($script:CloseGameCmd -and $Request.action -in 'update','uwf','decide','reboot','shutdown') { throw 'Дождись закрытия игры.' }
     if ($script:CancelLaunchCmd -and $Request.action -in 'update', 'uwf', 'decide', 'reboot', 'shutdown') { throw 'Дождись отмены запуска игры.' }
     if ($script:RadminCmd -and $Request.action -in 'update', 'uwf', 'decide', 'reboot', 'shutdown') { throw 'Дождись открытия Radmin VPN.' }
@@ -1695,6 +1713,13 @@ function Invoke-Request($Request) {
 }
 
 # ---------- Запуск ----------
+
+$script:SystemManagementAvailable=$false
+try {
+    . (Join-Path $script:Root 'SystemManagement.ps1')
+    Initialize-SystemManagement
+    $script:SystemManagementAvailable=$true
+} catch { Write-Log "Системное управление недоступно: $($_.Exception.Message)" }
 
 Write-Log "Служба запущена, версия $(Get-InstalledVersion)"
 

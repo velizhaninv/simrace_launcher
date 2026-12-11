@@ -279,6 +279,28 @@ function Invoke-Api($Context, [string]$Path) {
     # Изменяющие запросы только со страницы панели: чужой сайт не сможет поставить этот заголовок
     if ($request.HttpMethod -eq 'POST' -and $request.Headers['X-Simrace'] -ne '1') { return Send-Json $Context @{ ok = $false; error = 'Запрос отклонён.' } 403 }
     switch ($Path) {
+        '/api/system-command' {
+            if ($request.HttpMethod -ne 'POST') { return Send-Json $Context @{ok=$false;error='Нужен POST'} 405 }
+            $body=Read-Body $request
+            $names=@($body.names|Select-Object -Unique)
+            if (-not $names.Count -or @($names|Where-Object{$_ -notin $script:Names}).Count) { return Send-Json $Context @{ok=$false;error='Неверный список кокпитов'} 400 }
+            if ($body.operation -notin 'inspect','wu-status','wu-disable','wu-enable-manual','startup-preview','startup-disable','startup-restore') { return Send-Json $Context @{ok=$false;error='Операция не разрешена'} 400 }
+            $lines=@{}
+            foreach($name in $names){
+                $params=$body.parameters
+                if ($body.operation -in 'startup-disable','startup-restore') { $params=$body.targets.$name }
+                $lines[$name]=@{action='system-command';operation=[string]$body.operation;parameters=$params;requestId=[string]$body.requestId;initiator=("web:$ip/$($script:AdminUser)")}|ConvertTo-Json -Compress -Depth 7
+            }
+            Write-Log "Системная операция $($body.operation) с $ip на $($names -join ',')"
+            return Send-Json $Context @{ok=$true;results=(Invoke-CockpitCommand $names '{"action":"status"}' $lines)}
+        }
+        '/api/system-details' {
+            if ($request.HttpMethod -ne 'POST') { return Send-Json $Context @{ok=$false;error='Нужен POST'} 405 }
+            $body=Read-Body $request;$name=[string]$body.name
+            if ($script:Names -notcontains $name) { return Send-Json $Context @{ok=$false;error='Неизвестный кокпит'} 400 }
+            $line=@{action='system-details';operationId=[string]$body.operationId}|ConvertTo-Json -Compress
+            return Send-Json $Context @{ok=$true;data=(Invoke-CockpitCommand @($name) $line)[$name]}
+        }
         '/api/state' {
             $rows = @{}
             foreach ($name in $script:Names) {
@@ -288,7 +310,7 @@ function Invoke-Api($Context, [string]$Path) {
                 $rows[$name] = $data
             }
             $macs = Get-Macs
-            return Send-Json $Context @{ ok = $true; names = $script:Names; adminComputer = $script:AdminComputer; groups = @($script:Club.groups | Where-Object { $_ }); latest = $script:Cache.Latest; at = $(if ($script:Cache.At) { $script:Cache.At.ToString('HH:mm:ss') } else { '' }); rows = $rows; wake = @($script:Names | Where-Object { @($macs[$_]).Count -gt 0 }) }
+            return Send-Json $Context @{ ok = $true; cacheAt = $(if($script:Cache.At){$script:Cache.At.ToUniversalTime().ToString('o')}else{''}); names = $script:Names; adminComputer = $script:AdminComputer; groups = @($script:Club.groups | Where-Object { $_ }); latest = $script:Cache.Latest; at = $(if ($script:Cache.At) { $script:Cache.At.ToString('HH:mm:ss') } else { '' }); rows = $rows; wake = @($script:Names | Where-Object { @($macs[$_]).Count -gt 0 }) }
         }
         '/api/command' {
             if ($request.HttpMethod -ne 'POST') { return Send-Json $Context @{ ok = $false; error = 'Нужен POST-запрос.' } 405 }
@@ -377,8 +399,8 @@ $script:PageFile = Join-Path $PSScriptRoot 'WebPanel.html'
 function Invoke-Request($Context) {
     $path = $Context.Request.Url.AbsolutePath
     if ($path -like '/api/*') { return Invoke-Api $Context $path }
-    if ($path -eq '/' -or $path -eq '/index.html') {
-        $page = $(try { [System.IO.File]::ReadAllText($script:PageFile, [System.Text.Encoding]::UTF8) } catch { '<h1>Страница панели не найдена</h1>' })
+    if ($path -eq '/' -or $path -eq '/index.html' -or $path -eq '/system') {
+        $page = $(try { [System.IO.File]::ReadAllText($(if($path -eq '/system'){Join-Path $PSScriptRoot 'SystemPanel.html'}else{$script:PageFile}), [System.Text.Encoding]::UTF8) } catch { '<h1>Страница панели не найдена</h1>' })
         return Send-Response $Context 200 'text/html; charset=utf-8' $page @{ 'X-Frame-Options' = 'DENY' }
     }
     Send-Response $Context 404 'text/plain; charset=utf-8' 'Не найдено'
