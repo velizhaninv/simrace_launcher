@@ -339,6 +339,24 @@ foreach ($section in 'apps', 'utilities', 'categories') {
         elseif ($section -eq 'utilities') { $config.utilities = @(@($config.utilities) + $item) }
     }
 }
+# This game must also reach saved cockpit configs without resetting local settings.
+function Add-AssettoEvo($Config,$Defaults) {
+    $incoming=@($Defaults.apps|Where-Object{$_.id -eq 'assetto-corsa-evo'})|Select-Object -First 1
+    if(-not $incoming){return}
+    if(-not @($Config.categories|Where-Object{$_.id -eq 'pro'}).Count){$Config.categories=@(@($Config.categories)+@($Defaults.categories|Where-Object{$_.id -eq 'pro'}))}
+    $existing=@($Config.apps|Where-Object{$_.id -eq $incoming.id})|Select-Object -First 1
+    if(-not $existing){
+        $apps=@($Config.apps);$position=$apps.Count
+        for($index=0;$index -lt $apps.Count;$index++){if($apps[$index].category -eq 'pro'){$position=$index;break}}
+        $Config.apps=@(@($apps|Select-Object -First $position)+@($incoming)+@($apps|Select-Object -Skip $position))
+        $existing=$incoming
+    }
+    Add-MissingProperties $existing $incoming
+    $existing.category='pro'
+    $existing.tileBadge=$incoming.tileBadge
+    $existing|Add-Member NoteProperty enabled $true -Force
+}
+Add-AssettoEvo $config $defaults
 # Версия 2026.11.09-5 отключала растягивание окна City Car Driving. Отменено: возвращаем как у остальных игр.
 $ccd = @($config.apps) | Where-Object { $_.id -eq 'city-car-driving-2' } | Select-Object -First 1
 if ($ccd -and $ccd.PSObject.Properties['forceFullscreen']) { $ccd.PSObject.Properties.Remove('forceFullscreen') }

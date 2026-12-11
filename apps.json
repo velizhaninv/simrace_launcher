@@ -13,7 +13,8 @@
       "f1-25": "",
       "wreckfest-2": "",
       "dirt-rally-2": "",
-      "le-mans-ultimate": ""
+      "le-mans-ultimate": "",
+      "assetto-corsa-evo": ""
     }
   },
   "apps": [
@@ -152,6 +153,26 @@
         "*Dirt Rally*"
       ],
       "category": "racing"
+    },
+    {
+      "id": "assetto-corsa-evo",
+      "wheels": [
+        "nardi",
+        "cs",
+        "ks"
+      ],
+      "info": "Новое поколение Assetto Corsa: дорожные и гоночные автомобили, реальные трассы и детальная физика вождения. Подходит для знакомства с разной техникой и серьёзных кольцевых заездов.",
+      "name": "Assetto Corsa EVO",
+      "steamAppId": "3058630",
+      "shortcut": [
+        "Assetto Corsa EVO"
+      ],
+      "watch": [
+        "AssettoCorsaEVO"
+      ],
+      "launchTimeoutSeconds": 600,
+      "category": "pro",
+      "tileBadge": "НОВИНКА"
     },
     {
       "id": "f1-25",

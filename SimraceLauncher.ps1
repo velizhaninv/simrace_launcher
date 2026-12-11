@@ -1093,7 +1093,7 @@ function Find-Cover($App) {
 function Resolve-App($App) {
     if ($App.enabled -eq $false) { return $null }
     $watch = @($App.watch | Where-Object { $_ })
-    $common = @{ Id = $App.id; Name = $App.name; Account = Get-AppAccount $App.id; Cover = Find-Cover $App; AskAccount = $App.askSteamAccount; ExitGrace = $App.exitGraceSeconds; Info = [string]$App.info; Wheels = @($App.wheels | Where-Object { $_ }); LaunchTimeout = $App.launchTimeoutSeconds; Extra = $null; Extra2 = $null; ForceFullscreen = $App.forceFullscreen; Category = [string]$App.category; HostProcess = @($App.hostProcess | Where-Object { $_ }) }
+    $common = @{ Id = $App.id; Name = $App.name; Account = Get-AppAccount $App.id; Cover = Find-Cover $App; TileBadge = [string]$App.tileBadge; AskAccount = $App.askSteamAccount; ExitGrace = $App.exitGraceSeconds; Info = [string]$App.info; Wheels = @($App.wheels | Where-Object { $_ }); LaunchTimeout = $App.launchTimeoutSeconds; Extra = $null; Extra2 = $null; ForceFullscreen = $App.forceFullscreen; Category = [string]$App.category; HostProcess = @($App.hostProcess | Where-Object { $_ }) }
     if ($App.extra) {
         try { $common.Extra = Resolve-App $App.extra }
         catch { Write-Log "$($App.name): ошибка дополнительной кнопки: $_" }
@@ -2929,6 +2929,28 @@ function New-WheelBadges($App) {
     return $panel
 }
 
+function New-TileRibbon([string]$Text) {
+    $clip=New-Object System.Windows.Controls.Canvas
+    $clip.Width=132; $clip.Height=112
+    $clip.HorizontalAlignment='Left'; $clip.VerticalAlignment='Top'
+    $clip.ClipToBounds=$true; $clip.IsHitTestVisible=$false
+    $ribbon=New-Object System.Windows.Controls.Border
+    $ribbon.Width=200; $ribbon.Height=30
+    $ribbon.Background=New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#FDAB01'))
+    $ribbon.BorderBrush=New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#FFE39A'))
+    $ribbon.BorderThickness=New-Object System.Windows.Thickness(0,1,0,1)
+    $ribbon.RenderTransform=New-Object System.Windows.Media.RotateTransform(-35,100,15)
+    [System.Windows.Controls.Canvas]::SetLeft($ribbon,-46)
+    [System.Windows.Controls.Canvas]::SetTop($ribbon,30)
+    $label=New-Object System.Windows.Controls.TextBlock
+    $label.Text=$Text; $label.FontFamily='Segoe UI'; $label.FontSize=14
+    $label.FontWeight=[System.Windows.FontWeights]::Bold
+    $label.Foreground=New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#191B20'))
+    $label.HorizontalAlignment='Center'; $label.VerticalAlignment='Center'
+    $ribbon.Child=$label; [void]$clip.Children.Add($ribbon)
+    return $clip
+}
+
 function New-Tile($App) {
     $button = New-Object System.Windows.Controls.Button
     $button.Style = $Window.FindResource('TileButton')
@@ -2951,10 +2973,11 @@ function New-Tile($App) {
     }
     # Рули слева внизу и значок «i» справа вверху: поверх обложки
     $wheelBadges = $(if (@($App.Wheels).Count -gt 0) { New-WheelBadges $App } else { $null })
-    if ($wheelBadges -or $App.Info) {
+    if ($wheelBadges -or $App.Info -or $App.TileBadge) {
         $holder = New-Object System.Windows.Controls.Grid
         [void]$holder.Children.Add($content)
         if ($wheelBadges) { [void]$holder.Children.Add($wheelBadges) }
+        if ($App.TileBadge) { [void]$holder.Children.Add((New-TileRibbon ([string]$App.TileBadge))) }
         $content = $holder
     }
     # Значок «i» в углу плитки: описание игры простыми словами
