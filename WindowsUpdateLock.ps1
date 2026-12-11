@@ -139,7 +139,7 @@ function Get-LockIssues([switch]$IncludeTask) {
     foreach ($service in 'wuauserv','UsoSvc') {
         $rule = Get-OwnUpdateRule "SIMRACE-WULock-$service" -Active
         if (-not $rule -or $rule.Enabled.ToString() -ne 'True' -or $rule.Action.ToString() -ne 'Block') { "Firewall block missing: $service" }
-        elseif ($rule.Direction.ToString() -ne 'Outbound' -or ($rule | Get-NetFirewallServiceFilter).Service -ne $service -or ($rule | Get-NetFirewallApplicationFilter).Program -ine "$env:windir\System32\svchost.exe") { "Firewall binding mismatch: $service" }
+        elseif ($rule.Direction.ToString() -ne 'Outbound' -or ($rule | Get-NetFirewallServiceFilter).Service -ne $service -or [Environment]::ExpandEnvironmentVariables([string]($rule | Get-NetFirewallApplicationFilter).Program) -ine "$env:windir\System32\svchost.exe") { "Firewall binding mismatch: $service" }
 
     }
     if (@(Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object { -not $_.Enabled }).Count) { 'A firewall profile is disabled: network blocking is not fully active.' }

@@ -60,6 +60,7 @@ try{
  Remove-Item $entry.location
  $null=Set-StartupEntryState $disabled $true
  Assert ((Get-FileHash $entry.location -Algorithm SHA256).Hash -ceq $original) 'Startup bytes not restored exactly'
+ 'PASS: temporary Startup file round trip verified'
  $xml1='<Task><Settings><Enabled>true</Enabled></Settings><Triggers><BootTrigger><Enabled>true</Enabled></BootTrigger></Triggers></Task>'
  $xml2=$xml1.Replace('<Settings><Enabled>true','<Settings><Enabled>false')
  Assert ((Get-StartupTaskSignature $xml1) -ceq (Get-StartupTaskSignature $xml2)) 'Settings state changed task identity'
@@ -68,6 +69,7 @@ try{
   $key=[Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($keyPath)
   $value='"%USERPROFILE%\Fixture\app.exe" --synthetic'
   $key.SetValue('Synthetic',$value,[Microsoft.Win32.RegistryValueKind]::ExpandString);$key.Dispose()
+  'CHECK: private Run value round trip'
   $run=Get-FixtureEntry 'Run';$null=Set-StartupEntryState $run $false
   Assert (-not (Get-FixtureEntry 'Run')) 'Run value not removed'
   $disabledRun=@((Get-StartupInventory).entries|Where-Object{$_.source -eq 'Run'})[0]
@@ -75,6 +77,7 @@ try{
   $restored=Get-FixtureEntry 'Run';Assert ($restored.value -ceq $value -and $restored.signature -eq 'ExpandString') 'Run kind/value not restored'
   $action=New-ScheduledTaskAction -Execute 'C:\SIMRACE-fixture-does-not-exist\app.exe' -Argument '--fixture'
   Register-ScheduledTask -TaskName $taskName -TaskPath '\' -Action $action -Trigger (New-ScheduledTaskTrigger -AtStartup) -Force|Out-Null;$script:TaskAdded=$true
+  'CHECK: temporary task round trip'
   $task=Get-FixtureEntry 'Task';$null=Set-StartupEntryState $task $false
   Assert (-not (Get-ScheduledTask $taskName).Settings.Enabled) 'Task not disabled'
   $disabledTask=Get-FixtureEntry 'Task';$null=Set-StartupEntryState $disabledTask $true

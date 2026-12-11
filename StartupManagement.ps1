@@ -76,7 +76,7 @@ function Get-StartupProfiles {
 function Get-StartupTaskSignature([string]$Xml) {
     [xml]$doc=$Xml
     $enabled=$doc.SelectSingleNode("/*[local-name()='Task']/*[local-name()='Settings']/*[local-name()='Enabled']")
-    if($enabled){$enabled.InnerText='STATE'}
+    if($enabled){[void]$enabled.ParentNode.RemoveChild($enabled)}
     return Get-SystemHash $doc.OuterXml
 }
 function Get-StartupApproval([string]$Hive,[string]$Prefix,[string]$Group,[string]$Name) {
@@ -92,10 +92,10 @@ function Get-StartupInventory {
     $profiles=@(Get-StartupProfiles)
     $views=@('Registry64','Registry32');if(-not [Environment]::Is64BitOperatingSystem){$views=@('Registry32')}
     $scopes=@([pscustomobject]@{hive='LocalMachine';prefix='';profile='';label='Все пользователи'})
-    foreach($profile in $profiles) {
-        $loaded=[Microsoft.Win32.Registry]::Users.OpenSubKey($profile.sid)
-        if($loaded){$loaded.Dispose();$scopes += [pscustomobject]@{hive='Users';prefix="$($profile.sid)\";profile=$profile.path;label=$profile.sid}}
-        else{$warnings.Add("Run-параметры профиля $($profile.sid) недоступны: профиль не загружен. Папка Startup проверяется отдельно.")}
+    foreach($startupProfile in $profiles) {
+        $loaded=[Microsoft.Win32.Registry]::Users.OpenSubKey($startupProfile.sid)
+        if($loaded){$loaded.Dispose();$scopes += [pscustomobject]@{hive='Users';prefix="$($startupProfile.sid)\";profile=$startupProfile.path;label=$startupProfile.sid}}
+        else{$warnings.Add("Run-параметры профиля $($startupProfile.sid) недоступны: профиль не загружен. Папка Startup проверяется отдельно.")}
     }
     foreach($scope in $scopes){foreach($view in $views){
         if($scope.hive -eq 'Users' -and [Environment]::Is64BitOperatingSystem -and $view -eq 'Registry32'){continue} # HKCU Run is shared between views.

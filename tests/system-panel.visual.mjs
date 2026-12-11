@@ -24,12 +24,12 @@ try{
   await page.setViewportSize(viewport);await page.goto('http://fixture.simrace.test/system');await page.locator('#app').waitFor({state:'visible'});
   await page.screenshot({path:path.join(out,`panel-${viewport.width}.png`),fullPage:true});
   const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth);if(overflow)findings.push('Page horizontal overflow at '+viewport.width);
-  await page.locator('[data-check="SIMRACE-14"]').check();
+  const checkbox=page.locator('[data-check="SIMRACE-14"]');await checkbox.focus();await page.keyboard.press('Space');if(await checkbox.isChecked()!==true)findings.push('Keyboard selection failed');if(await checkbox.evaluate(e=>document.activeElement===e)!==true)findings.push('Checkbox focus lost after refresh');
   await page.locator('[data-detail="SIMRACE-14"]').click();await page.locator('#detail').waitFor({state:'visible'});
   await page.locator('#inspectStartup').click();await page.locator('#refresh').click({force:true}).catch(()=>{});await page.waitForTimeout(100);
   await page.screenshot({path:path.join(out,`details-${viewport.width}.png`)});
   const close=await page.locator('[data-close="detail"]').boundingBox();if(!close||close.y<0||close.y+close.height>viewport.height)findings.push('Detail close button outside viewport '+viewport.width);
-  await page.keyboard.press('Escape');
+  const use=page.locator('[data-use-program]').first();if(await use.count()){await use.click();if(await page.locator('#detail').isVisible())findings.push('Choose EXE did not close detail');}else await page.keyboard.press('Escape');
   await page.locator('#programPath').fill(fixtureEntry.program);await page.locator('#previewStartup').click();await page.locator('#preview').waitFor({state:'visible'});await page.waitForTimeout(100);
   await page.screenshot({path:path.join(out,`startup-${viewport.width}.png`)});
   const footer=await page.locator('#disableEntries').boundingBox();if(!footer||footer.y<0||footer.y+footer.height>viewport.height)findings.push('Preview actions outside viewport '+viewport.width);
