@@ -4,6 +4,13 @@ function Assert($test,$reason){if(!$test){throw $reason}}
 $root=Split-Path $PSScriptRoot -Parent
 . "$root\Control.ps1" -Check
 Assert ($rows.Count -eq $club.computers) 'Missing rows'
+foreach($section in 'PresetsTab','DiskTab','CleanTab','UndoTab','OverviewTab'){
+ Select-Section $section
+ $win.Content.Measure([Windows.Size]::new(1080,720))
+ $win.Content.Arrange([Windows.Rect]::new(0,0,1080,720))
+ Assert ((View Fleet).ActualHeight -gt 100) "Missing cockpit list: $section"
+}
+Assert ((View Source).Items.Count -eq $rows.Count -and (View PickGames).Children.Count -eq 4) 'Source selection'
 $rows[0].Mark=$true
 $rows[0].Data=[pscustomobject]@{sizes=[pscustomobject]@{gpu=3GB;dx=1GB}}
 (View Choices).Children[0].IsChecked=$true
@@ -13,7 +20,29 @@ $dir=Join-Path ([IO.Path]::GetTempPath()) ('sr-control-'+[guid]::NewGuid().ToStr
 [void][IO.Directory]::CreateDirectory($dir)
 try{
  Copy-Item "$root\Maintenance.ps1" $dir
+ $script:library=Join-Path $dir 'Presets'
+ $fake=@{IR=@{ira=@{volume='0.8'};irv=@{detail='1'}}}
+ $bundle=[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($fake|ConvertTo-Json -Depth 6)))
+ $path=Save-ControlBundle 'SIMRACE-1' @{bundle=$bundle} 'IR'
+ Assert (Test-Path -LiteralPath $path) 'Central preset missing'
+ $declined=$false
+ try{Save-ControlBundle 'SIMRACE-1' @{bundle=$bundle} 'AC'}catch{$declined=$true}
+ Assert $declined 'Unexpected game in response'
+ & "$root\LocalService.ps1" -SmokeTest -Library $script:library
+ # Fixture checks the real lookup and preview, without access to game folders.
+ @'
+$vault=$PSScriptRoot
+function Assert-AcPlainPath($p){}
+function Read-Record($p){@{Rows=@(@{Game='AC'})}}
+function Plan-Restore($dir){@{Label='AC test'}}
+'@ | Set-Content "$dir\ServiceEngine.ps1" -Encoding UTF8
+ $backup=Join-Path $dir '20261220-014512456_AC_aadbbc'
+ [void][IO.Directory]::CreateDirectory($backup)
+ [IO.File]::WriteAllText("$backup\index.sim",'test')
+ $store=@{}
  . "$dir\Maintenance.ps1"
+ $preview=Invoke-ControlWork @{mode='rollback';choice='AC';id='fixture'} $store
+ Assert ($store.kind -eq 'rollback' -and $preview.preview -eq 'fixture' -and $preview.changes[0] -eq 'AC test') 'Rollback preview'
  $rsa=[Security.Cryptography.RSA]::Create()
  $req=[Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=Control Test',$rsa,[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1)
  $cert=$req.CreateSelfSigned([DateTimeOffset]::Now.AddMinutes(-1),[DateTimeOffset]::Now.AddDays(1))

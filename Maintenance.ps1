@@ -5,7 +5,7 @@ function Get-ControlText($r) {
 function Test-ControlRequest($r) {
  try{
   if($r.target -cne [Environment]::MachineName -or $r.id -cnotmatch '^[a-f0-9]{32}$' -or
-    $r.mode -cnotmatch '^(scan|clean|settings|apply)$' -or $r.preview -cnotmatch '^([a-f0-9]{32})?$' -or
+    $r.mode -cnotmatch '^(scan|clean|settings|apply|collect|rollback)$' -or $r.preview -cnotmatch '^([a-f0-9]{32})?$' -or
     $r.choice -cnotmatch '^[a-zA-Z0-9,]{0,80}$' -or $r.payload -cnotmatch '^[A-Za-z0-9+/=]{0,7200}$' -or
     $r.until -notmatch '^\d{18}$'){return $false}
   $now=[datetime]::UtcNow
@@ -48,7 +48,7 @@ function Invoke-ControlWork($r,$store){
    $out=[CleanSet]::Run($selected,$true).GetAwaiter().GetResult()
    return @{message="Удалено $($out[0]), пропущено $($out[2])";removed=$out[1]}
   }
-  if($r.mode -eq 'apply' -and $store.kind -eq 'settings' -and $r.choice -ceq $store.game){
+  if($r.mode -eq 'apply' -and (($store.kind -eq 'settings' -and $r.choice -ceq $store.game) -or ($store.kind -eq 'rollback' -and $r.choice -ceq ("undo"+$store.game)))){
    . "$PSScriptRoot\ServiceEngine.ps1"
    Commit-Changes $store.plan
    return @{message="Применено файлов: $($store.plan.Count)"}
@@ -71,6 +71,46 @@ function Invoke-ControlWork($r,$store){
    $size=[DiskUsage]::Measure($_.FullName)
    [pscustomobject]@{name=$_.Name.Substring(0,[Math]::Min(60,$_.Name.Length));bytes=$size[0]}
   }|Sort-Object bytes -Descending|Select-Object -First 20)
+ }elseif($r.mode -eq 'collect'){
+  . "$PSScriptRoot\ServiceEngine.ps1"
+  $requested=@($r.choice.Split(',')|Select-Object -Unique)
+  if(!$requested.Count -or @($requested|Where-Object {$_ -cnotin 'AC','ACC','ETS','IR'}).Count){throw 'Неизвестная игра'}
+  $collected=@{};$failed=@()
+  foreach($g in $requested){
+   try{
+    if($g -eq 'ETS'){
+     $profiles=@(Get-EtsProfiles)
+     if($profiles.Count -ne 1){throw 'Выберите профиль в локальном Service'}
+     $script:etsPath=$profiles[0].FullName
+    }
+    Assert-Quiet @($g) $false
+    $values=@{}
+    foreach($f in Resolve-Game $g){
+     $null=$f.Fields.Apply($f.Fields.Values)
+     $values[$f.Id]=$f.Fields.Values
+    }
+    $collected[$g]=$values
+   }catch{$failed+=$g}
+  }
+  if(!$collected.Count){throw "Нет совместимых настроек: $failed. Закройте игры и проверьте профили."}
+  $encoded=[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($collected|ConvertTo-Json -Compress -Depth 8)))
+  if($encoded.Length -gt 22000){throw 'Выберите меньше игр'}
+  return @{message="Собрано: $($collected.Keys -join ', '). $(if($failed.Count){"Пропущено: $failed"})";bundle=$encoded}
+ }elseif($r.mode -eq 'rollback'){
+  . "$PSScriptRoot\ServiceEngine.ps1"
+  if(![IO.Directory]::Exists($vault)){throw 'Копий пока нет'}
+  Assert-AcPlainPath $vault
+  $copy=Get-ChildItem -LiteralPath $vault -Directory | Where-Object {
+   $_.Name -cmatch '^\d{8}-\d{9}_(AC|ACC|IR|ETS)_[a-f0-9]{6}$' -and $_.Name.Split('_')[1] -ceq $r.choice -and [IO.File]::Exists((Join-Path $_.FullName 'index.sim'))
+  }|Sort-Object Name -Descending|Select-Object -First 1
+  if(!$copy){throw 'Нет отдельной копии этой игры'}
+  Assert-AcPlainPath $copy.FullName
+  $index=Read-Record (Join-Path $copy.FullName 'index.sim')
+  if(@($index.Rows|Where-Object {$_.Game -cne $r.choice}).Count){throw 'Копия содержит другие игры'}
+  $store.plan=@(Plan-Restore $copy.FullName)
+  $store.game=$r.choice
+  $result.message="Откат $($copy.CreationTime.ToString('dd.MM HH:mm')) • файлов: $($store.plan.Count)"
+  $result.changes=@($store.plan|ForEach-Object {$_.Label})
  }elseif($r.mode -eq 'settings'){
   if($r.choice -cnotin 'AC','ACC','ETS','IR'){throw 'Неизвестная игра'}
   . "$PSScriptRoot\ServiceEngine.ps1"
