@@ -9,6 +9,18 @@ function Save-ControlEvent($pc,$mode,$message){
 }
 function Save-ControlBundle($source,$result,$selection){
  if($source -notin $rows.PC -or !$result.bundle -or $result.bundle.Length -gt 22000){throw 'Неверный ответ источника'}
+ if($selection -ceq 'HUD'){
+  if($source -cne 'SIMRACE-14' -or $result.bundle.Length -gt 7200){throw 'Недопустимый источник HUD'}
+  . "$PSScriptRoot\ServiceEngine.ps1"
+  $null=Get-HudCodec layout
+  $info=[ClubHud]::Unpack($result.bundle)|ConvertFrom-Json
+  if($info.version -ne 1 -or !$info.items.layout){throw 'Повреждён пакет HUD'}
+  [void][IO.Directory]::CreateDirectory($script:library)
+  Assert-AcPlainPath $script:library
+  $dst=Join-Path $script:library ("AC-HUD_SIMRACE-14_$(Get-Date -Format yyyyMMdd-HHmmssfff).sim")
+  Save-Record $dst @{Version=1;Data=@{HUD=@{PC=$source;Date=(Get-Date -Format 'dd.MM.yy HH:mm');Values=$result.bundle}}}
+  return $dst
+ }
  $data=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($result.bundle))|ConvertFrom-Json
  . "$PSScriptRoot\ServiceEngine.ps1"
  $out=@{}
@@ -33,18 +45,20 @@ function Save-ControlBundle($source,$result,$selection){
  $dst
 }
 function Select-Section($section){
- $sets=@{OverviewTab='';PresetsTab='Capture Transfer Settings Apply';DiskTab='Storage';CleanTab='Storage Choices Clean';UndoTab='Transfer Rollback Undo'}
- $help=@{OverviewTab='Отметьте кокпиты и выберите раздел слева. Для изменений требуется свободный сеанс и отключённый UWF.';PresetsTab='Выберите источник и игры для сбора. Для применения отметьте получателей в таблице и сравните настройки выбранной игры.';DiskTab='Выполните анализ и откройте «Подробности» нужной строки.';CleanTab='Выполните анализ, выберите категории и проверьте объём. Удаление необратимо.';UndoTab='Проверяется последняя отдельная копия выбранной игры. Для более ранних копий откройте локальный Service.'}
- foreach($n in 'Capture','Transfer','Settings','Apply','Storage','Clean','Choices','Rollback','Undo'){
+ $sets=@{HudTab='HudTools';OverviewTab='';PresetsTab='Capture Transfer Settings Apply';DiskTab='Storage';CleanTab='Storage Choices Clean';UndoTab='Transfer Rollback Undo'}
+ $help=@{HudTab='HUD и FFB применяются отдельно. Для HUD отметьте получателей и сравните файл. Для FFB сначала проверьте машины. Откат доступен отдельно для каждого действия.';OverviewTab='Отметьте кокпиты и выберите раздел слева. Для изменений требуется свободный сеанс и отключённый UWF.';PresetsTab='Выберите источник и игры для сбора. Для применения отметьте получателей в таблице и сравните настройки выбранной игры.';DiskTab='Выполните анализ и откройте «Подробности» нужной строки.';CleanTab='Выполните анализ, выберите категории и проверьте объём. Удаление необратимо.';UndoTab='Проверяется последняя отдельная копия выбранной игры. Для более ранних копий откройте локальный Service.'}
+ foreach($n in 'HudTools','Capture','Transfer','Settings','Apply','Storage','Clean','Choices','Rollback','Undo'){
   (View $n).Visibility=if($n -in $sets[$section].Split(' ')){'Visible'}else{'Collapsed'}
  }
  foreach($n in $sets.Keys){(View $n).Foreground=if($section -eq $n){'#FFBA4A'}else{'White'}}
+ if($section -ne 'UndoTab' -and (View Game).SelectedIndex -ge 4){(View Game).SelectedIndex=0}
+ foreach($n in 'UndoHud','UndoCar'){(View $n).Visibility=if($section -eq 'UndoTab'){'Visible'}else{'Collapsed'}}
  (View Help).Text=$help[$section]
 }
 foreach($button in (View Menu).Children){
  if($button -is [Windows.Controls.Button]){$button.Margin='0,0,0,7'}
 }
-foreach($n in 'OverviewTab','PresetsTab','DiskTab','CleanTab','UndoTab'){(View $n).Add_Click({Select-Section $this.Name})}
+foreach($n in 'OverviewTab','PresetsTab','DiskTab','CleanTab','HudTab','UndoTab'){(View $n).Add_Click({Select-Section $this.Name})}
 foreach($n in 'AC','ACC','IR','ETS'){
  $b=[Windows.Controls.CheckBox]::new();$b.Content=$n;$b.Margin='6,4';$b.Foreground='White'
  [void](View PickGames).Children.Add($b)
@@ -62,4 +76,3 @@ foreach($n in 'AC','ACC','IR','ETS'){
 (View WindowsTab).Add_Click({try{Start-Process 'http://127.0.0.1:8014/system'}catch{Notice $_.Exception.Message}})
 (View LocalTab).Add_Click({try{& "$PSScriptRoot\LocalService.ps1" -Owner $win -Library $script:library}catch{Notice $_.Exception.Message}})
 Select-Section OverviewTab
-

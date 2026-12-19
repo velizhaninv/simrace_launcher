@@ -73,6 +73,12 @@ function Invoke-ControlWork($r,$store){
   }|Sort-Object bytes -Descending|Select-Object -First 20)
  }elseif($r.mode -eq 'collect'){
   . "$PSScriptRoot\ServiceEngine.ps1"
+  if($r.choice -ceq 'HUD'){
+   if([Environment]::MachineName -ne 'SIMRACE-14'){throw 'Источник HUD — SIMRACE-14'}
+   $hud=Export-ClubHud
+   if($hud.Length -gt 7200){throw 'Превышен размер пакета HUD'}
+   return @{message='HUD AC • четыре раскладки';bundle=$hud}
+  }
   $requested=@($r.choice.Split(',')|Select-Object -Unique)
   if(!$requested.Count -or @($requested|Where-Object {$_ -cnotin 'AC','ACC','ETS','IR'}).Count){throw 'Неизвестная игра'}
   $collected=@{};$failed=@()
@@ -101,7 +107,7 @@ function Invoke-ControlWork($r,$store){
   if(![IO.Directory]::Exists($vault)){throw 'Копий пока нет'}
   Assert-AcPlainPath $vault
   $copy=Get-ChildItem -LiteralPath $vault -Directory | Where-Object {
-   $_.Name -cmatch '^\d{8}-\d{9}_(AC|ACC|IR|ETS)_[a-f0-9]{6}$' -and $_.Name.Split('_')[1] -ceq $r.choice -and [IO.File]::Exists((Join-Path $_.FullName 'index.sim'))
+   $_.Name -cmatch '^\d{8}-\d{9}_(AC|ACC|IR|ETS|HUD|CARFFB)_[a-f0-9]{6}$' -and $_.Name.Split('_')[1] -ceq $r.choice -and [IO.File]::Exists((Join-Path $_.FullName 'index.sim'))
   }|Sort-Object Name -Descending|Select-Object -First 1
   if(!$copy){throw 'Нет отдельной копии этой игры'}
   Assert-AcPlainPath $copy.FullName
@@ -110,6 +116,18 @@ function Invoke-ControlWork($r,$store){
   $store.plan=@(Plan-Restore $copy.FullName)
   $store.game=$r.choice
   $result.message="Откат $($copy.CreationTime.ToString('dd.MM HH:mm')) • файлов: $($store.plan.Count)"
+  $result.changes=@($store.plan|ForEach-Object {$_.Label})
+ }elseif($r.mode -eq 'settings' -and $r.choice -cin 'HUD','CARFFB'){
+  . "$PSScriptRoot\ServiceEngine.ps1"
+  $store.game=$r.choice
+  if($r.choice -eq 'HUD'){
+   $store.plan=@(Plan-ClubHud $r.payload)
+   $result.message="HUD • изменится файлов: $($store.plan.Count)"
+  }else{
+   if($r.payload){throw 'Для сброса FFB не нужен файл'}
+   $store.plan=@(Plan-CarFFB)
+   $result.message=if($store.plan.Count){$store.plan[0].Label}else{'FFB • нет отличий от 100%'}
+  }
   $result.changes=@($store.plan|ForEach-Object {$_.Label})
  }elseif($r.mode -eq 'settings'){
   if($r.choice -cnotin 'AC','ACC','ETS','IR'){throw 'Неизвестная игра'}

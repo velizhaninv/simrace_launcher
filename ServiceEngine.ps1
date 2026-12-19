@@ -61,6 +61,7 @@ function Resolve-Game($game,$profilePath=$script:etsPath){
 function Assert-Quiet($selection,[bool]$writing){
  $names=@{IR='iRacingSim64DX11,iRacingUI,iRacingSim64DX11R';AC='acs,acs_x86,AssettoCorsa,Content Manager,ContentManager,CM';ACC='AC2-Win64-Shipping,acc';ETS='eurotrucks2';Server='acServer,acServerWrapper,Content Manager,ContentManager,CM'}
  foreach($g in $selection){
+  if($g -in 'HUD','CARFFB'){$g='AC'}
   $running=@(Get-Process -Name ($names[$g].Split(',')) -ErrorAction SilentlyContinue)
   if($running.Count){throw "Закройте $($running[0].ProcessName) и повторите."}
  }
@@ -212,7 +213,11 @@ function Plan-Restore($dir){
   Assert-AcPlainPath $r.Path
   $doc=Read-AcText $r.Path
   if($doc.Hash -ceq $a.Hash){continue}
-  if($r.Game -eq 'Server'){
+  if($r.Game -in 'HUD','CARFFB'){
+   $expected=if($r.Game -eq 'HUD'){(Get-HudPaths)[$r.Id]}else{Join-Path $docs 'Assetto Corsa\cfg\user_ff.ini'}
+   if(!$expected -or $r.Path -ne $expected -or $doc.Hash -cne $b.Hash){throw "После записи файл изменён: $($r.Path)"}
+   $bytes=$a.Bytes
+  }elseif($r.Game -eq 'Server'){
    if([IO.Path]::GetFileName($r.Path) -ne 'server_cfg.ini' -or $doc.Hash -cne $b.Hash){throw "Сервер изменился • $($r.Path)"}
    $bytes=$a.Bytes
   }else{
@@ -238,5 +243,4 @@ function Plan-Restore($dir){
   if((Get-AcHash $bytes) -cne $doc.Hash){New-Change $r.Game $r.Id $doc $bytes "Вернуть • $($r.Path)"}
  }
 }
-
-
+. "$PSScriptRoot\HudService.ps1"

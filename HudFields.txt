@@ -1,0 +1,606 @@
+layout|HEADER|DESKTOP_SELECTED|desktop
+layout|DESK_0_FORM_AUDIO|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_CHAT|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_AC_ESSENTIALS|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_TYRES_APP|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_LEADERBOARD_APP|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_LAP_TIME|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_RACE_FUEL_MONITOR|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_DRS_ZONES|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_PEDALS|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_REAL_TIME_APP|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_PERF_METER|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_FORM_GEAR|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_KSMAP|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_ELECTRONICS|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_FORM_MGU|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_RACE_POSITION|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_LOGO_AC|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_Python Chat|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_D Map|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_D Lap Time|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_D Records|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_D Driver|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_D Tachometer|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_D Turbo|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_G Meter|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_ShiftLight|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_water_cup|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_WMMT Speed|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_WMMT Map|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_WMMT Gear|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_WMMT Leaderboard|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_WMMT Records|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_WMMT Settings|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_WMPS3 HUD Tachometer|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_WMPS3 HUD Digital Dash|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_WMPS3 HUD Turbo Gauge|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_WMPS3 HUD Map Overlay|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_WMPS3 HUD Position Overlay Player|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_WMPS3 HUD Position Overlay Rivals|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_WMPS3 HUD Rear View Mirror Overlay|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_WMPS3 HUD Time Counter|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_WMPS3 HUD Config|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_FRIENDS_LEADERBOARD|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_APEX HUD_settings|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_APEX HUD_pitLane|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_APEX HUD_sessionLaps|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_APEX HUD_pedal|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_APEX HUD_sessionFlags|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_APEX HUD_startingLights|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_APEX HUD_deltaBar|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_APEX HUD_map|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_APEX HUD_leaderboard|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_APEX HUD_tyres|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_APEX HUD_radar|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_APEX HUD_pithelper|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_APEX HUD_infopanel|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_APEX HUD_relative|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_APEX HUD_fuel|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_APEX HUD_damage|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_APEX HUD_stint|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_CMRT Essential HUD_WINDOW_0|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_CMRT Essential HUD_WINDOW_1|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_CMRT Essential HUD_WINDOW_2|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_CMRT Essential HUD_WINDOW_3|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_CMRT Essential HUD_WINDOW_4|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_CMRT Essential HUD_WINDOW_5|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_CMRT Essential HUD_WINDOW_6|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_CMRT Essential HUD_WINDOW_7|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_CMRT Essential HUD_WINDOW_8|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_CMRT Essential HUD_WINDOW_9|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_CMRT Essential HUD_WINDOW_10|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_GT7 HUD_main|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_GT7 HUD_tachometer|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_GT7 HUD_leaderboard|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_GT7 HUD_positions|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_GT7 HUD_laps|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_GT7 HUD_timer|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_GT7 HUD_session_timer|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_GT7 HUD_map|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_GT7 HUD_multi_function_display|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_GT7 HUD_overtake_popup|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_Unbound_main|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_comfy map_main|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_comfy map_smol_map|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_comfy shifter_main|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_Radar_main|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_Rewind HUD_rellotges|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_Rewind HUD_temps|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_Rewind HUD_taula|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_Rewind HUD_motor|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+layout|DESK_0_FORM_IMGUI_LUA_Rewind HUD_ajustos|VISIBLE,POSX,POSY,BLOCKED,SCALE|layout
+img|IMGUI_APP_POS_SIZE_0|AC_AUDIO|rect
+img|IMGUI_APP_POS_SIZE_0|AC_CHAT|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_APEX HUD_damage|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_APEX HUD_deltaBar|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_APEX HUD_fuel|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_APEX HUD_infopanel|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_APEX HUD_leaderboard|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_APEX HUD_map|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_APEX HUD_pedal|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_APEX HUD_pitLane|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_APEX HUD_pithelper|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_APEX HUD_radar|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_APEX HUD_relative|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_APEX HUD_sessionFlags|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_APEX HUD_sessionLaps|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_APEX HUD_startingLights|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_APEX HUD_stint|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_APEX HUD_tyres|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_CMRT Essential HUD_WINDOW_0|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_CMRT Essential HUD_WINDOW_1|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_CMRT Essential HUD_WINDOW_2|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_CMRT Essential HUD_WINDOW_3|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_CMRT Essential HUD_WINDOW_4|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_CMRT Essential HUD_WINDOW_5|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_CMRT Essential HUD_WINDOW_6|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_CMRT Essential HUD_WINDOW_7|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_CMRT Essential HUD_WINDOW_8|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_CMRT Essential HUD_WINDOW_9|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_GT7 HUD_laps|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_GT7 HUD_leaderboard|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_GT7 HUD_main|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_GT7 HUD_map|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_GT7 HUD_multi_function_display|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_GT7 HUD_overtake_popup|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_GT7 HUD_positions|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_GT7 HUD_session_timer|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_GT7 HUD_tachometer|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_GT7 HUD_timer|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_Radar_main|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_Rewind HUD_temps|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_Unbound_main|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_comfy map_main|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_comfy map_smol_map|rect
+stock|TIME_DIFFERENCE|IS_ACTIVE|num
+stock|TIME_DIFFERENCE|POS_Y|num
+stock|GUI|ALLOW_OVERLAPPING_FORMS|num
+stock|GUI|SHOW_SECTORS|num
+stock|DRIVER_NAME_DISPLAYER|IS_ACTIVE|num
+stock|VIRTUAL_MIRROR|ACTIVE|num
+stock|OVERLAY_LEADERBOARD|ACTIVE|num
+stock|OVERLAY_LEADERBOARD|VERTICAL|num
+stock|PIT_INDICATOR|ONLY_IN_PITLINE|num
+stock|DOWNSHIFT_PROTECTION_NOTIFICATION|ACTIVE|num
+stock|STEERING_CENTERED_NOTIFICATION|ACTIVE|num
+stock|DAMAGE_DISPLAYER|IS_ACTIVE|num
+python|CHAT|ACTIVE|num
+python|GMETER|ACTIVE|num
+python|D TACHOMETER|ACTIVE|num
+python|D EXTRA|ACTIVE|num
+python|D TURBO|ACTIVE|num
+python|WATER_CUP|ACTIVE|num
+python|WMMT HUD|ACTIVE|num
+python|SHIFTLIGHT|ACTIVE|num
+python|WMPS3 HUD|ACTIVE|num
+CMRT-Essential-HUD|BOOLEAN|871333612917392929|num
+CMRT-Essential-HUD|BOOLEAN|1786196225934002582|num
+CMRT-Essential-HUD|BOOLEAN|10577354609911892671|num
+CMRT-Essential-HUD|BOOLEAN|14872163202592097218|num
+CMRT-Essential-HUD|BOOLEAN|2559496789744628641|num
+CMRT-Essential-HUD|BOOLEAN|14852254255365541278|num
+CMRT-Essential-HUD|BOOLEAN|9932729965012568319|num
+CMRT-Essential-HUD|BOOLEAN|11471482778567628628|num
+CMRT-Essential-HUD|BOOLEAN|12798609393675122963|num
+CMRT-Essential-HUD|BOOLEAN|12145901066221892423|num
+CMRT-Essential-HUD|BOOLEAN|5408546002636140296|num
+CMRT-Essential-HUD|BOOLEAN|8912975777291006514|num
+CMRT-Essential-HUD|BOOLEAN|4898255462455323919|num
+CMRT-Essential-HUD|BOOLEAN|9140813299795948551|num
+CMRT-Essential-HUD|BOOLEAN|10492536737325915747|num
+CMRT-Essential-HUD|BOOLEAN|2725307464528643287|num
+CMRT-Essential-HUD|BOOLEAN|7985084944074529528|num
+CMRT-Essential-HUD|BOOLEAN|17467627870476229161|num
+CMRT-Essential-HUD|BOOLEAN|11270023734920934406|num
+CMRT-Essential-HUD|BOOLEAN|14746737673052564802|num
+CMRT-Essential-HUD|BOOLEAN|1435315343259713397|num
+CMRT-Essential-HUD|BOOLEAN|6281800038538037141|num
+CMRT-Essential-HUD|BOOLEAN|8287847853806068825|num
+CMRT-Essential-HUD|BOOLEAN|14244326186028526829|num
+CMRT-Essential-HUD|BOOLEAN|13202910652446080311|num
+CMRT-Essential-HUD|BOOLEAN|1312305852531190090|num
+CMRT-Essential-HUD|BOOLEAN|6029401698691783211|num
+CMRT-Essential-HUD|BOOLEAN|12812103366440008639|num
+CMRT-Essential-HUD|BOOLEAN|4891017498847509704|num
+CMRT-Essential-HUD|BOOLEAN|9566257685960190135|num
+CMRT-Essential-HUD|BOOLEAN|2100636667614164635|num
+CMRT-Essential-HUD|BOOLEAN|15545030068270373155|num
+CMRT-Essential-HUD|BOOLEAN|15620036831743643520|num
+CMRT-Essential-HUD|BOOLEAN|5585249132366875673|num
+CMRT-Essential-HUD|BOOLEAN|3391045397090096131|num
+CMRT-Essential-HUD|BOOLEAN|17286065379167361113|num
+CMRT-Essential-HUD|BOOLEAN|8019536622009361159|num
+CMRT-Essential-HUD|BOOLEAN|7108578693128013717|num
+CMRT-Essential-HUD|BOOLEAN|11164120821045858690|num
+CMRT-Essential-HUD|BOOLEAN|6409446953716308398|num
+CMRT-Essential-HUD|BOOLEAN|1800118464515839782|num
+CMRT-Essential-HUD|BOOLEAN|9286367077110436292|num
+CMRT-Essential-HUD|BOOLEAN|9057317545149569789|num
+CMRT-Essential-HUD|BOOLEAN|12248078513541941667|num
+CMRT-Essential-HUD|BOOLEAN|4092414528775560159|num
+CMRT-Essential-HUD|BOOLEAN|6459166947432277847|num
+CMRT-Essential-HUD|BOOLEAN|4479277927006862199|num
+CMRT-Essential-HUD|NUMBER|9600753386294257259|num
+CMRT-Essential-HUD|NUMBER|9422542398485835608|num
+CMRT-Essential-HUD|NUMBER|8306771438250634809|num
+CMRT-Essential-HUD|NUMBER|3535110615232673352|num
+CMRT-Essential-HUD|NUMBER|1910642569834150873|num
+CMRT-Essential-HUD|NUMBER|17660506344417671175|num
+CMRT-Essential-HUD|NUMBER|17026596071883719415|num
+CMRT-Essential-HUD|NUMBER|16542696972598270198|num
+CMRT-Essential-HUD|NUMBER|14420833230148200404|num
+CMRT-Essential-HUD|NUMBER|12627088093806656663|num
+CMRT-Essential-HUD|NUMBER|10835057635962604564|num
+CMRT-Essential-HUD|NUMBER|349430016112104136|num
+CMRT-Essential-HUD|NUMBER|14231909595961839612|num
+CMRT-Essential-HUD|NUMBER|2739503738284503863|num
+CMRT-Essential-HUD|NUMBER|12686082946284288834|num
+CMRT-Essential-HUD|NUMBER|3832789146896012698|num
+CMRT-Essential-HUD|NUMBER|7875501928335985782|num
+CMRT-Essential-HUD|NUMBER|6211391373055561988|num
+CMRT-Essential-HUD|NUMBER|8972415718507150109|num
+CMRT-Essential-HUD|STRING|7247786014180305792|num
+CMRT-Essential-HUD|STRING|5741307620997308129|num
+CMRT-Essential-HUD|STRING|4863145439896707899|num
+CMRT-Essential-HUD|VEC2|7132957934369871151|num
+CMRT-Essential-HUD|VEC2|4194195144997412390|num
+CMRT-Essential-HUD|VEC2|4040099038380651987|num
+CMRT-Essential-HUD|VEC2|3000551588453166001|num
+CMRT-Essential-HUD|VEC2|628330521366686298|num
+CMRT-Essential-HUD|VEC2|3230338374108449996|num
+CMRT-Essential-HUD|VEC2|15969375781766479783|num
+CMRT-Essential-HUD|VEC2|14385184125506359452|num
+CMRT-Essential-HUD|VEC2|11235838200148186853|num
+CMRT-Essential-HUD|VEC2|16555621372317140764|num
+APEX-HUD|BOOLEAN|5177937548754275362|num
+APEX-HUD|BOOLEAN|430153789118206447|num
+APEX-HUD|BOOLEAN|18039696162173799167|num
+APEX-HUD|BOOLEAN|17941143602701079517|num
+APEX-HUD|BOOLEAN|17617375166032397697|num
+APEX-HUD|BOOLEAN|1692946384897945375|num
+APEX-HUD|BOOLEAN|15974379670959029023|num
+APEX-HUD|BOOLEAN|14273419133964869982|num
+APEX-HUD|BOOLEAN|13876055946431127377|num
+APEX-HUD|BOOLEAN|13498292034121908200|num
+APEX-HUD|BOOLEAN|13656592941527397080|num
+APEX-HUD|BOOLEAN|12318751813648897779|num
+APEX-HUD|BOOLEAN|12537112795744214292|num
+APEX-HUD|BOOLEAN|1718329338381181579|num
+APEX-HUD|BOOLEAN|13403640173413768841|num
+APEX-HUD|BOOLEAN|10902998987915337426|num
+APEX-HUD|BOOLEAN|10684802623380632941|num
+APEX-HUD|BOOLEAN|14342406531128072789|num
+APEX-HUD|BOOLEAN|15165614065706425971|num
+APEX-HUD|BOOLEAN|18047139473808036207|num
+APEX-HUD|BOOLEAN|3327296411278948917|num
+APEX-HUD|BOOLEAN|2508560866274501628|num
+APEX-HUD|BOOLEAN|8477952392035905144|num
+APEX-HUD|BOOLEAN|5830839885197738999|num
+APEX-HUD|BOOLEAN|4796833192003827631|num
+APEX-HUD|NUMBER|13469370903256479839|num
+APEX-HUD|NUMBER|9547582896143656556|num
+APEX-HUD|NUMBER|8989001135284590961|num
+APEX-HUD|NUMBER|4799062235140714114|num
+APEX-HUD|NUMBER|13341574521314768789|num
+APEX-HUD|NUMBER|3018470967257424701|num
+APEX-HUD|NUMBER|11725549662706784740|num
+APEX-HUD|NUMBER|11250093716591173511|num
+APEX-HUD|NUMBER|14868011061354922205|num
+APEX-HUD|NUMBER|12810020770784116593|num
+APEX-HUD|NUMBER|13021399879818530846|num
+APEX-HUD|NUMBER|958628618640989945|num
+APEX-HUD|NUMBER|394634477450350176|num
+APEX-HUD|NUMBER|15347677188529407811|num
+APEX-HUD|NUMBER|14867046790318450815|num
+APEX-HUD|NUMBER|651720585632040693|num
+APEX-HUD|NUMBER|16644381317764945690|num
+APEX-HUD|NUMBER|11675533550013460870|num
+APEX-HUD|NUMBER|14701529900704021775|num
+APEX-HUD|NUMBER|18156542417010705318|num
+APEX-HUD|NUMBER|13955012748780712686|num
+APEX-HUD|NUMBER|10393191877680930131|num
+APEX-HUD|NUMBER|3663437729411856091|num
+APEX-HUD|NUMBER|14051069855726557737|num
+APEX-HUD|NUMBER|7522231442901322454|num
+APEX-HUD|NUMBER|10567170295928319393|num
+APEX-HUD|NUMBER|3789692365322290157|num
+APEX-HUD|NUMBER|1981823871815726572|num
+APEX-HUD|NUMBER|6724251366280756104|num
+APEX-HUD|NUMBER|11964840503796136287|num
+APEX-HUD|NUMBER|13676490112077313983|num
+APEX-HUD|NUMBER|12920272407102151602|num
+APEX-HUD|NUMBER|1066961615926653934|num
+APEX-HUD|NUMBER|15106531625706059901|num
+APEX-HUD|NUMBER|2779270703619719053|num
+APEX-HUD|NUMBER|383802859560692571|num
+APEX-HUD|NUMBER|3814842333205988124|num
+APEX-HUD|NUMBER|16459254047270590451|num
+APEX-HUD|RGBM|13148255238903738974|num
+comfy_map|BOOLEAN|16994108900617882736|num
+comfy_map|BOOLEAN|4306308067499224864|num
+comfy_map|BOOLEAN|8626971126878426234|num
+comfy_map|BOOLEAN|1600704119166668518|num
+comfy_map|BOOLEAN|88617190204177348|num
+comfy_map|BOOLEAN|10090525339524449000|num
+comfy_map|NUMBER|9916605929569653682|num
+comfy_map|NUMBER|14239158698351292460|num
+comfy_map|NUMBER|12831599614143439767|num
+comfy_map|NUMBER|10706724510794242052|num
+comfy_map|NUMBER|13893299291926984553|num
+comfy_map|NUMBER|2990156548886166862|num
+comfy_map|NUMBER|18403131712809550114|num
+comfy_map|STRING|3432699721679552866|colors
+Radar|BOOLEAN|11663731317729462704|num
+Radar|BOOLEAN|4476725915295748149|num
+Radar|BOOLEAN|7729573436408768280|num
+Radar|BOOLEAN|13954188111140438121|num
+Radar|NUMBER|7490261472947228565|num
+Radar|NUMBER|7322004587465374788|num
+Radar|NUMBER|4799062235140714114|num
+Radar|NUMBER|16568300082285054278|num
+Radar|RGB|10349585507492443955|num
+RewindHUD|BOOLEAN|3495062997646167718|num
+RewindHUD|NUMBER|2103727266117254444|num
+RewindHUD|NUMBER|7641026760545255768|num
+RewindHUD|STRING|1151928489637639312|word
+RewindHUD|STRING|15389134964438676192|word
+D Tachometer|D Tachometer|theme|num
+D Tachometer|D Tachometer|scale|num
+D Tachometer|D Tachometer|unit_kmh|bool
+D Tachometer|D Tachometer|show_drift|bool
+D Tachometer|D Tachometer|show_pedal|bool
+D Tachometer|D Tachometer|redlimit_offset|num
+D Tachometer|D Tachometer|fixed_speedo_color|bool
+D Tachometer|D Tachometer|lower_refresh_rate|bool
+D Tachometer|General|night_mode_available|bool
+D Tachometer|General|pedal_gauge_available|bool
+D Tachometer|General|drift_light_available|bool
+D Tachometer|General|rev_light_available|bool
+D Tachometer|General|variable_speed_color|bool
+D Tachometer|General|has_ae86_gauge|bool
+D Tachometer|Background|background_width|num
+D Tachometer|Background|background_height|num
+D Tachometer|Background|background_pedal_width|num
+D Tachometer|Background|background_pedal_height|num
+D Tachometer|Gear|gear_x|num
+D Tachometer|Gear|gear_y|num
+D Tachometer|Gear|gear_width|num
+D Tachometer|Gear|gear_height|num
+D Tachometer|RPM Gauge|gauge_x|num
+D Tachometer|RPM Gauge|gauge_y|num
+D Tachometer|RPM Gauge|gauge_width|num
+D Tachometer|RPM Gauge|gauge_height|num
+D Tachometer|RPM Gauge|maxrpm_state_0|num
+D Tachometer|RPM Gauge|maxrpm_state_1|num
+D Tachometer|RPM Gauge|maxrpm_state_2|num
+D Tachometer|RPM Gauge|maxrpm_state_3|num
+D Tachometer|RPM Gauge|maxrpm_state_4|num
+D Tachometer|RPM Gauge|maxrpm_state_5|num
+D Tachometer|RPM Gauge|maxrpm_state_6|num
+D Tachometer|RPM Bar|degree_available|num
+D Tachometer|RPM Bar|degree_offset|num
+D Tachometer|RPM Bar|rpm_x|num
+D Tachometer|RPM Bar|rpm_y|num
+D Tachometer|RPM Bar|rpm_width|num
+D Tachometer|RPM Bar|rpm_height|num
+D Tachometer|RPM Bar|rpm_center_x|num
+D Tachometer|RPM Bar|rpm_center_y|num
+D Tachometer|Speed|speed_x|num
+D Tachometer|Speed|speed_y|num
+D Tachometer|Speed|speed_width|num
+D Tachometer|Speed|speed_height|num
+D Tachometer|Speed|speed_gap|num
+D Tachometer|Speed Unit|unit_x|num
+D Tachometer|Speed Unit|unit_y|num
+D Tachometer|Speed Unit|unit_width|num
+D Tachometer|Speed Unit|unit_height|num
+D Tachometer|Pedal|gas_x|num
+D Tachometer|Pedal|gas_y|num
+D Tachometer|Pedal|gas_width|num
+D Tachometer|Pedal|gas_height|num
+D Tachometer|Pedal|brake_x|num
+D Tachometer|Pedal|brake_y|num
+D Tachometer|Pedal|brake_width|num
+D Tachometer|Pedal|brake_height|num
+D Tachometer|Pedal|degree_gas|num
+D Tachometer|Pedal|degree_brake|num
+D Tachometer|Pedal|pedal_offset|num
+D Tachometer|Pedal|pedal_x|num
+D Tachometer|Pedal|pedal_y|num
+D Tachometer|Pedal|out_radius_gas|num
+D Tachometer|Pedal|in_radius_gas|num
+D Tachometer|Pedal|out_radius_brake|num
+D Tachometer|Pedal|in_radius_brake|num
+D Tachometer|Drift Light|drift_x|num
+D Tachometer|Drift Light|drift_y|num
+D Tachometer|Drift Light|drift_width|num
+D Tachometer|Drift Light|drift_height|num
+D Tachometer|Rev Light|rev_x|num
+D Tachometer|Rev Light|rev_y|num
+D Tachometer|Rev Light|rev_width|num
+D Tachometer|Rev Light|rev_height|num
+D Turbo|D Turbo|theme|num
+D Turbo|D Turbo|scale|num
+D Turbo|D Turbo|unit_bar|bool
+D Turbo|D Turbo|lower_refresh_rate|bool
+D Turbo|D Turbo|turbo_amount|num
+D Turbo|General|night_mode_available|bool
+D Turbo|Background|background_width|num
+D Turbo|Background|background_height|num
+D Turbo|Boost Gauge|gauge_x|num
+D Turbo|Boost Gauge|gauge_y|num
+D Turbo|Boost Gauge|gauge_width|num
+D Turbo|Boost Gauge|gauge_height|num
+D Turbo|Boost Bar|degree_available|num
+D Turbo|Boost Bar|degree_offset|num
+D Turbo|Boost Bar|boost_x|num
+D Turbo|Boost Bar|boost_y|num
+D Turbo|Boost Bar|boost_width|num
+D Turbo|Boost Bar|boost_height|num
+D Turbo|Boost Bar|boost_center_x|num
+D Turbo|Boost Bar|boost_center_y|num
+D Extra|D Extra|theme|num
+D Extra|D Extra|scale|num
+D Extra|D Extra|show_mfd|bool
+D Extra|D Extra|show_differential|bool
+D Extra|D Extra|unlimited_name|bool
+D Extra|D Extra|lower_refresh_rate|bool
+D Extra|General|track_name_available|bool
+D Extra|General|track_config_available|bool
+D Extra|General|lapcount_in_map|bool
+D Extra|General|mfd_available|bool
+D Extra|General|advantage_available|bool
+D Extra|General|one_more_zfill|bool
+D Extra|General|default_carname_length|num
+D Extra|Font|custom_font|word
+D Extra|Font|italic|num
+D Extra|Font|bold|num
+D Extra|Map|map_width|num
+D Extra|Map|map_height|num
+D Extra|Map|lapcount_x|num
+D Extra|Map|lapcount_y|num
+D Extra|Map|lapcount_fontsize|num
+D Extra|Map|lapcount_color_r|num
+D Extra|Map|lapcount_color_g|num
+D Extra|Map|lapcount_color_b|num
+D Extra|Map|lapcount_color_alpha|num
+D Extra|Map|trackname_x|num
+D Extra|Map|trackname_y|num
+D Extra|Map|trackname_width|num
+D Extra|Map|trackname_height|num
+D Extra|Map|trackconfig_x|num
+D Extra|Map|trackconfig_y|num
+D Extra|Map|trackconfig_width|num
+D Extra|Map|trackconfig_height|num
+D Extra|Lap Time|time_width|num
+D Extra|Lap Time|time_height|num
+D Extra|Lap Time|time_width_extended|num
+D Extra|Lap Time|time_height_extended|num
+D Extra|Lap Time|currentlap_x|num
+D Extra|Lap Time|currentlap_y|num
+D Extra|Lap Time|currentlap_x_extended|num
+D Extra|Lap Time|currentlap_y_extended|num
+D Extra|Lap Time|currentlap_fontsize|num
+D Extra|Lap Time|currentlap_color_r|num
+D Extra|Lap Time|currentlap_color_g|num
+D Extra|Lap Time|currentlap_color_b|num
+D Extra|Lap Time|currentlap_color_alpha|num
+D Extra|Lap Time|timeleft_x|num
+D Extra|Lap Time|timeleft_y|num
+D Extra|Lap Time|timeleft_width|num
+D Extra|Lap Time|timeleft_height|num
+D Extra|Lap Time|session_x|num
+D Extra|Lap Time|session_y|num
+D Extra|Lap Time|session_width|num
+D Extra|Lap Time|session_height|num
+D Extra|Lap Time|mfd_x|num
+D Extra|Lap Time|mfd_y|num
+D Extra|Lap Time|mfd_width|num
+D Extra|Lap Time|mfd_height|num
+D Extra|Lap Time|lapcount_x|num
+D Extra|Lap Time|lapcount_y|num
+D Extra|Lap Time|lapcount_x_extended|num
+D Extra|Lap Time|lapcount_y_extended|num
+D Extra|Lap Time|lapcount_fontsize|num
+D Extra|Lap Time|lapcount_color_r|num
+D Extra|Lap Time|lapcount_color_g|num
+D Extra|Lap Time|lapcount_color_b|num
+D Extra|Lap Time|lapcount_color_alpha|num
+D Extra|Advantage|advantage_width|num
+D Extra|Advantage|advantage_height|num
+D Extra|Advantage|distance_x|num
+D Extra|Advantage|distance_y|num
+D Extra|Advantage|distance_width|num
+D Extra|Advantage|distance_height|num
+D Extra|Advantage|decimal_x|num
+D Extra|Advantage|decimal_y|num
+D Extra|Advantage|decimal_width|num
+D Extra|Advantage|decimal_height|num
+D Extra|Advantage|m_x|num
+D Extra|Advantage|m_y|num
+D Extra|Advantage|m_width|num
+D Extra|Advantage|m_height|num
+D Extra|Records|record_width|num
+D Extra|Records|record_height|num
+D Extra|Records|record_width_extended|num
+D Extra|Records|record_height_extended|num
+D Extra|Records|bestlap_x|num
+D Extra|Records|bestlap_y|num
+D Extra|Records|bestlap_fontsize|num
+D Extra|Records|bestlap_color_r|num
+D Extra|Records|bestlap_color_g|num
+D Extra|Records|bestlap_color_b|num
+D Extra|Records|bestlap_color_alpha|num
+D Extra|Records|lastlap_x|num
+D Extra|Records|lastlap_y|num
+D Extra|Records|lastlap_fontsize|num
+D Extra|Records|lastlap_color_r|num
+D Extra|Records|lastlap_color_g|num
+D Extra|Records|lastlap_color_b|num
+D Extra|Records|lastlap_color_alpha|num
+D Extra|Records|differential_x|num
+D Extra|Records|differential_y|num
+D Extra|Records|differential_fontsize|num
+D Extra|Name|name_width|num
+D Extra|Name|name_height|num
+D Extra|Name|name_width_extended|num
+D Extra|Name|name_height_extended|num
+D Extra|Name|driver_x|num
+D Extra|Name|driver_y|num
+D Extra|Name|driver_fontsize|num
+D Extra|Name|driver_color_r|num
+D Extra|Name|driver_color_g|num
+D Extra|Name|driver_color_b|num
+D Extra|Name|driver_color_alpha|num
+D Extra|Name|car_x|num
+D Extra|Name|car_y|num
+D Extra|Name|car_fontsize|num
+D Extra|Name|car_fontalignment|word
+D Extra|Name|car_color_r|num
+D Extra|Name|car_color_g|num
+D Extra|Name|car_color_b|num
+D Extra|Name|car_color_alpha|num
+D Extra|Name|position_x|num
+D Extra|Name|position_y|num
+D Extra|Name|position_width|num
+D Extra|Name|position_height|num
+D Extra|Name|rival_x|num
+D Extra|Name|rival_y|num
+D Extra|Name|rival_fontsize|num
+D Extra|Name|rival_color_r|num
+D Extra|Name|rival_color_g|num
+D Extra|Name|rival_color_b|num
+D Extra|Name|rival_color_alpha|num
+D Extra|Name|car_rival_x|num
+D Extra|Name|car_rival_y|num
+D Extra|Name|car_rival_fontsize|num
+D Extra|Name|car_rival_fontalignment|word
+D Extra|Name|car_rival_color_r|num
+D Extra|Name|car_rival_color_g|num
+D Extra|Name|car_rival_color_b|num
+D Extra|Name|car_rival_color_alpha|num
+D Extra|Name|position_rival_x|num
+D Extra|Name|position_rival_y|num
+D Extra|Name|position_rival_width|num
+D Extra|Name|position_rival_height|num
+WMPS3 HUD|WMPS3 HUD|config_scale|num
+WMPS3 HUD|WMPS3 HUD|tachometer_scale|num
+WMPS3 HUD|WMPS3 HUD|digital_dash_scale|num
+WMPS3 HUD|WMPS3 HUD|turbo_gauge_scale|num
+WMPS3 HUD|WMPS3 HUD|map_overlay_scale|num
+WMPS3 HUD|WMPS3 HUD|player_rivals_overlays_scale|num
+WMPS3 HUD|WMPS3 HUD|rear_view_mirror_overlay_scale|num
+WMPS3 HUD|WMPS3 HUD|time_scale|num
+WMPS3 HUD|WMPS3 HUD|player_icon_number|num
+WMPS3 HUD|WMPS3 HUD|rival_1st_icon_number|num
+WMPS3 HUD|WMPS3 HUD|rival_2nd_icon_number|num
+WMPS3 HUD|WMPS3 HUD|rival_3rd_icon_number|num
+WMPS3 HUD|WMPS3 HUD|player_overlay_background_color_index|num
+WMPS3 HUD|WMPS3 HUD|rival_1st_overlay_background_color_index|num
+WMPS3 HUD|WMPS3 HUD|rival_2nd_overlay_background_color_index|num
+WMPS3 HUD|WMPS3 HUD|rival_3rd_overlay_background_color_index|num
+WMPS3 HUD|WMPS3 HUD|player_type|num
+WMPS3 HUD|WMPS3 HUD|rival_1st_type|num
+WMPS3 HUD|WMPS3 HUD|rival_2nd_type|num
+WMPS3 HUD|WMPS3 HUD|rival_3rd_type|num
+WMPS3 HUD|WMPS3 HUD|tachometer_background_opacity_index|num
+WMPS3 HUD|WMPS3 HUD|turbo_gauge_background_opacity_index|num
+WMPS3 HUD|WMPS3 HUD|player_rivals_type_position_index|num
+WMPS3 HUD|WMPS3 HUD|player_mode_type|num
+WMPS3 HUD|WMPS3 HUD|mode_type_position_index|num
+WMPS3 HUD|WMPS3 HUD|show_player_rivals_current_positions|bool
+WMPS3 HUD|WMPS3 HUD|show_map_overlay_text|bool
+WMMT HUD|WMMT HUD|scale|num
+WMMT HUD|WMMT HUD|unit_kmh|bool
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_APEX HUD_settings|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_CMRT Essential HUD_WINDOW_10|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_Rewind HUD_ajustos|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_Rewind HUD_motor|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_Rewind HUD_rellotges|rect
+img|IMGUI_APP_POS_SIZE_0|IMGUI_LUA_Rewind HUD_taula|rect
+img|LUA_APPS|ACTIVE|apps
+img|_TASKBAR|TASKBAR_APPS_0|bar
+img|_TASKBAR|TASKBAR_APPS_1|bar
+img|_TASKBAR|TASKBAR_APPS_2|bar
+img|_TASKBAR|TASKBAR_APPS_3|bar

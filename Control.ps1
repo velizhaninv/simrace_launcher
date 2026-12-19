@@ -50,7 +50,7 @@ try{
   $address=if(Test-Path 'Z:\'){'Z:\SIMRACE\fleet-addresses.json'}else{"$env:ProgramData\SIMRACE\fleet-addresses.json"}
   [void]$p.AddScript($script:QueryScript).AddArgument(@($targets)).AddArgument(47615).AddArgument('{"action":"status"}').AddArgument('').AddArgument($lines).AddArgument($address).AddArgument("$PSScriptRoot\cockpit-networks.json").AddArgument($club.adminComputer).AddArgument($rows.Count)
   $script:job=@{ps=$p;handle=$p.BeginInvoke();sent=$lines}
-  foreach($key in 'Refresh','Scan','Clean','Apply','Settings','Collect','Rollback','Undo'){(View $key).IsEnabled=$false}
+  foreach($key in 'Refresh','Scan','Clean','Apply','Settings','Collect','Rollback','Undo','HudSave','HudDiff','HudApply','CarDiff','CarApply'){(View $key).IsEnabled=$false}
  }
  function Finish-ClubQuery{
   $j=$script:job
@@ -103,20 +103,33 @@ try{
    Recount
   }finally{
    $j.ps.Dispose();$script:job=$null
-   foreach($key in 'Refresh','Scan','Clean','Apply','Settings','Collect','Rollback','Undo'){(View $key).IsEnabled=$true}
+   foreach($key in 'Refresh','Scan','Clean','Apply','Settings','Collect','Rollback','Undo','HudSave','HudDiff','HudApply','CarDiff','CarApply'){(View $key).IsEnabled=$true}
    $script:next=(Get-Date).AddSeconds($(if($j.sent.Count -or @($rows|Where-Object WaitId).Count){2}else{15}))
   }
  }
  function Send-Work($mode){
   Recount
   $targets=@($rows|Where-Object Mark)
+  $special=switch($mode){
+   'hudsave' {'HUD'}
+   'huddiff' {'HUD'}
+   'hudapply' {'HUD'}
+   'cardiff' {'CARFFB'}
+   'carapply' {'CARFFB'}
+  }
+  if($mode -eq 'hudsave'){$mode='collect'}
+  if($mode -in 'huddiff','cardiff'){$mode='settings'}
+  if($mode -in 'hudapply','carapply'){$mode='apply'}
   $undo=$mode -eq 'undo'
   if($undo){$mode='apply'}
   if($mode -eq 'collect'){$targets=@($rows|Where-Object PC -eq (View Source).SelectedItem)}
+  if($special -eq 'HUD' -and $mode -eq 'collect'){$targets=@($rows|Where-Object PC -eq 'SIMRACE-14')}
   if(!$targets.Count){throw 'Отметьте кокпиты'}
   $choice='';$payload='';$items=@()
   $write=$mode -in 'apply','clean'
   $g=(View Game).SelectedItem.Content
+  if((View Game).SelectedItem.Tag){$g=(View Game).SelectedItem.Tag}
+  if($special){$g=$special}
   if($mode -eq 'clean'){
    $keys=@(ChosenKeys)
    if(!$keys.Count){throw 'Выберите категории очистки'}
@@ -126,17 +139,20 @@ try{
   if($undo){$choice="undo$g"}
   if($mode -eq 'collect'){
    $choice=(@((View PickGames).Children|Where-Object IsChecked|ForEach-Object Content) -join ',')
+   if($special -eq 'HUD'){$choice='HUD'}
    if(!$choice){throw 'Выберите игры для сбора'}
    $g=$choice
   }
-  if($mode -eq 'settings'){
+  if($mode -eq 'settings' -and $g -ne 'CARFFB'){
    $dialog=[Microsoft.Win32.OpenFileDialog]::new();$dialog.Filter='Эталон SIMRACE|*.sim'
+   if($g -eq 'HUD'){$dialog.Filter='HUD Assetto Corsa|AC-HUD*.sim|Эталоны|*.sim'}
    if(Test-Path -LiteralPath $script:library){$dialog.InitialDirectory=$script:library}
    if(!$dialog.ShowDialog($win)){return}
    $payload=& {
     . "$PSScriptRoot\ServiceEngine.ps1"
     $record=Read-Record $dialog.FileName
     if(!$record.Data.PSObject.Properties[$g]){throw 'Нет игры в эталоне'}
+    if($g -eq 'HUD'){return $record.Data.HUD.Values}
     [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($record.Data.$g.Values|ConvertTo-Json -Compress -Depth 8)))
    }
    if($payload.Length -gt 7200){throw 'Эталон слишком большой для одной команды'}
@@ -145,6 +161,7 @@ try{
   foreach($row in $targets){
    $reason=''
    if(!$row.Ready -or (Get-Date) -gt $row.Last.AddSeconds(60)){$reason='Занят или нужны свежие данные'}
+   elseif($g -in 'HUD','CARFFB' -and $row.Version -lt '2026.12.20-2'){$reason='Обновите лаунчер до 2026.12.20-2'}
    elseif($mode -in 'rollback','collect' -and $row.Version -lt '2026.12.20-1'){$reason='Обновите лаунчер до 2026.12.20-1'}
    elseif($row.WaitId){$reason='Операция ещё не завершена'}
    elseif($write -and $row.Uwf -ne 'Выкл'){$reason='Проверьте UWF'}
@@ -159,6 +176,8 @@ try{
   if(!$eligible.Count){throw 'Нет подходящих компьютеров. Проверьте столбец «Результат».'}
   if($write){
    $ask=if($mode -eq 'clean'){"Удалить без восстановления? "+(($keys|ForEach-Object {$labels[$_]}) -join ', ')}else{"Применить эталон $g с локальным бэкапом?"}
+   if($g -eq 'HUD'){$ask='Применить только HUD Assetto Corsa? Бинды, звук, графика и FFB останутся на месте.'}
+   if($g -eq 'CARFFB'){$ask='Сбросить индивидуальные множители машин AC до 100%? Общий FFB и бинды не изменятся.'}
    if($undo){$ask="Откатить $g по проверенной копии?"}
    if([Windows.MessageBox]::Show($win,"$ask`n`n$($items -join "`n")",'SIMRACE Control','YesNo','Warning','No') -ne 'Yes'){return}
    if($eligible.PC -contains 'SIMRACE-14' -and [Windows.MessageBox]::Show($win,'Включить также управляющий ПК SIMRACE-14?','SIMRACE Control','YesNo','Warning','No') -ne 'Yes'){$eligible=@($eligible|Where-Object PC -ne 'SIMRACE-14')}
@@ -198,7 +217,7 @@ try{
  (View None).Add_Click({foreach($r in $rows){$r.Mark=$false};Recount})
  (View Refresh).Add_Click({try{Start-ClubQuery @{}}catch{Notice $_.Exception.Message}})
  (View Details).Add_Click({try{Show-Details}catch{Notice $_.Exception.Message}})
- foreach($btn in 'Scan','Clean','Settings','Apply','Collect','Rollback','Undo'){(View $btn).Add_Click({try{Send-Work $this.Name.ToLowerInvariant()}catch{Notice $_.Exception.Message}})}
+ foreach($btn in 'Scan','Clean','Settings','Apply','Collect','Rollback','Undo','HudSave','HudDiff','HudApply','CarDiff','CarApply'){(View $btn).Add_Click({try{Send-Work $this.Name.ToLowerInvariant()}catch{Notice $_.Exception.Message}})}
  $timer=[Windows.Threading.DispatcherTimer]::new();$timer.Interval=[TimeSpan]::FromMilliseconds(400)
  $timer.Add_Tick({
   try{
