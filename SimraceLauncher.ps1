@@ -1571,6 +1571,7 @@ function Test-SteamPickerClosed($Session) {
 }
 
 function Start-App($App, [bool]$ChooseAccount = $false) {
+    if ($script:controlWorker.writing) { return }
     if ($InfoPanel -and $InfoPanel.Visibility -eq 'Visible') { Hide-GameInfo }
     if ($MixerWindow) { $MixerWindow.Hide() }
     if ($script:ExtraMenu) { $script:ExtraMenu.IsOpen = $false }
@@ -2487,6 +2488,7 @@ function Update-TimerLayout {
 }
 
 function Start-ClubSession {
+    if ($script:controlWorker.writing) { return }
     if ($script:RemoteSessionEnd -or $script:SteamMaintenance) { return }
     $script:StartSessionError = ''
     $script:TimerStart = Get-Date
@@ -2800,6 +2802,7 @@ function Update-LedSweep {
 
 # Что происходит после анимации: сразу открывается выбор аккаунта Steam или запускается игра.
 function Open-App($App, [bool]$NoticeSeen = $false) {
+    if ($script:controlWorker.writing) { return }
     if ($script:ExtraMenu) { $script:ExtraMenu.IsOpen = $false }
     if ($script:RemoteSessionEnd -or $script:SteamMaintenance) { return }
     if ($App.Kind -eq 'missing') {
@@ -4419,11 +4422,13 @@ function Update-SteamMaintenanceWindow($Command) {
     }
 }
 
+. "$PSScriptRoot\Maintenance.ps1"
 function Update-AgentReport {
     if (-not $script:AgentShared) { return }
     # Сначала применяем громкость, если её прислали с SIMRACE-14
     $status = Get-AgentShared 'Status'
     if ($status) { Update-SteamMaintenanceWindow $status.steamMaintenance }
+    try { Update-ControlWorker $status.maintenance } catch { Write-Log "Control: $_" }
     Update-RemoteGameClose $status.closeGame
     Update-RemoteSessionEnd $status.endSession
     Update-RemoteSessionStart $status.startSession
@@ -4457,6 +4462,8 @@ function Update-AgentReport {
         game = $(if ($script:Session) { [string]$script:Session.App.Name } else { '' })
         start = $(if ($active) { $script:TimerStart.ToString('HH:mm') } else { '' })
         elapsed = $(if ($active) { [int](Get-SessionElapsed).TotalSeconds } else { 0 })
+        maintenance = $script:controlReport
+        maintenanceReady = $true
         volError = $script:VolumeError
         volAck = $script:VolumeAck
         endSessionTarget = Get-EndSessionTarget

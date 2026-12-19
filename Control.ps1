@@ -1,0 +1,194 @@
+﻿#requires -Version 5.1
+param([switch]$Elevated,[switch]$Check)
+$ErrorActionPreference='Stop'
+Add-Type -AssemblyName PresentationFramework
+try{
+ $club=(Get-Content "$PSScriptRoot\apps.json" -Raw -Encoding UTF8|ConvertFrom-Json).club
+ if(!$Check){
+  if([Environment]::MachineName -ne $club.adminComputer -or $club.adminComputer -ne 'SIMRACE-14'){throw 'Требуется SIMRACE-14'}
+  if(!([Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))){
+   if($Elevated){throw 'Нужны права администратора'}
+   Start-Process "$PSHOME\powershell.exe" -Verb RunAs -WindowStyle Hidden -ArgumentList "-NoProfile -STA -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Elevated"
+   return
+  }
+ }
+ . "$PSScriptRoot\CockpitNetwork.ps1"
+ . "$PSScriptRoot\Maintenance.ps1"
+ $win=[Windows.Markup.XamlReader]::Parse([IO.File]::ReadAllText("$PSScriptRoot\Control.xaml"))
+ function View($name){$win.FindName($name)}
+ function Notice($text){(View Status).Text=$text}
+ function SizeText($n){if($null -eq $n){return '—'};if($n -lt 1GB){return ('{0:N0} МБ' -f ($n/1MB))};'{0:N1} ГБ' -f ($n/1GB)}
+ $labels=[ordered]@{gpu='NVIDIA';dx='DirectX';ets='Кэш ETS2';steam='Кэш Steam';temp='Temp > 24 ч';bin='Корзина C:';ac='Реплеи AC';acc='ACC';ir='iRacing';lmu='LMU'}
+ foreach($key in $labels.Keys){
+  $box=[Windows.Controls.CheckBox]::new();$box.Content=$labels[$key];$box.Tag=$key;$box.Foreground='White';$box.Margin='4,4,12,4'
+  [void](View Choices).Children.Add($box)
+ }
+ $rows=@(1..[int]$club.computers|ForEach-Object {
+  [pscustomobject]@{PC="SIMRACE-$_";Mark=$false;Ready=$false;Free='—';Link='Опрос';Color='Silver';Uwf='—';Version='—';Amount='—';Message='';Data=$null;WaitId='';Time=[datetime]::MinValue;Mode='';Game='';Bytes=0L;Last=[datetime]::MinValue;Info=''}
+ })
+ (View Fleet).ItemsSource=$rows
+ $script:job=$null;$script:next=[datetime]::MinValue
+ function ChosenKeys {foreach($b in (View Choices).Children){if($b.IsChecked){$b.Tag}}}
+ function Recount {
+  $keys=@(ChosenKeys);$sum=0L;$num=0
+  foreach($row in $rows){
+   $row.Bytes=0L
+   if($row.Data.sizes){
+    foreach($k in $keys){$row.Bytes+=[long]$row.Data.sizes.$k}
+    $row.Amount=SizeText $row.Bytes
+   }else{$row.Amount='—'}
+   if($row.Mark){$sum+=$row.Bytes;$num++}
+  }
+  (View Total).Text="Выбрано ПК: $num    ·    ≈ $(SizeText $sum)"
+  (View Fleet).Items.Refresh()
+ }
+ function Start-ClubQuery($lines){
+  if($script:job){throw 'Дождитесь окончания опроса'}
+  $targets=if($lines.Count){@($lines.Keys)}else{$rows.PC}
+  $p=[powershell]::Create()
+  $address=if(Test-Path 'Z:\'){'Z:\SIMRACE\fleet-addresses.json'}else{"$env:ProgramData\SIMRACE\fleet-addresses.json"}
+  [void]$p.AddScript($script:QueryScript).AddArgument(@($targets)).AddArgument(47615).AddArgument('{"action":"status"}').AddArgument('').AddArgument($lines).AddArgument($address).AddArgument("$PSScriptRoot\cockpit-networks.json").AddArgument($club.adminComputer).AddArgument($rows.Count)
+  $script:job=@{ps=$p;handle=$p.BeginInvoke();sent=$lines}
+  foreach($key in 'Refresh','Scan','Clean','Apply','Settings'){(View $key).IsEnabled=$false}
+ }
+ function Finish-ClubQuery{
+  $j=$script:job
+  if(!$j -or !$j.handle.IsCompleted){return}
+  try{
+   $reply=@($j.ps.EndInvoke($j.handle))[-1]
+   if(!$reply.Results){throw 'Ошибка опроса'}
+   $online=0
+   foreach($row in $rows){
+    $name=$row.PC
+    $v=$null
+    try{$v=ConvertFrom-Json -InputObject $reply.Results[$name]}catch{}
+    if($j.sent.Count){
+     if($j.sent.ContainsKey($name)){
+      if($v.ok -and $v.id -eq $row.WaitId){$row.Message='Принято'}
+      elseif($v.error){$row.Message=$v.error;$row.WaitId=''}
+      else{$row.Message='Нет подтверждения'}
+     }
+     continue
+    }
+    $row.Ready=$false;$row.Link='Нет ответа';$row.Color='Silver';$row.Free='—';$row.Uwf='—';$row.Version='—'
+    if($row.WaitId -and (Get-Date) -gt $row.Time.AddMinutes(5)){$row.Message='Нет результата. Проверьте ПК';$row.WaitId=''}
+    if(!$v.ok -or $v.computer -ne $name){continue}
+    $online++;$row.Version=$v.version;$row.Free=SizeText $v.controlFree
+    if($v.uwfKnown){$row.Uwf=if($v.uwfNow){'Вкл'}else{'Выкл'}}
+    $row.Link='Нет данных'
+    if(!$v.controlReady){$row.Link='Обновить'}
+    elseif($v.session.active -or $v.session.game){$row.Link=if($v.session.game){$v.session.game}else{'Занят'};$row.Color='#FFBC57'}
+    elseif($v.session.active -eq $false){$row.Ready=$true;$row.Link='Свободен';$row.Color='#66D4A0';$row.Last=Get-Date}
+    $res=$v.controlResult
+    if($row.WaitId -and $res.id -ceq $row.WaitId){
+     $row.Message=$res.message
+     if($res.state -in 'done','error'){
+      $row.WaitId=''
+      if($res.state -eq 'done'){
+       $row.Data=$res
+       if($row.Mode -eq 'clean'){$row.Message+=" • $(SizeText $res.removed)"}
+      }
+     }
+    }
+   }
+   if(!$j.sent.Count){(View Summary).Text="На связи  $online / $($rows.Count)     ·     Свободны для анализа  $(@($rows|Where-Object Ready).Count)     ·     $(Get-Date -Format HH:mm:ss)"}
+   Recount
+  }finally{
+   $j.ps.Dispose();$script:job=$null
+   foreach($key in 'Refresh','Scan','Clean','Apply','Settings'){(View $key).IsEnabled=$true}
+   $script:next=(Get-Date).AddSeconds($(if($j.sent.Count -or @($rows|Where-Object WaitId).Count){2}else{15}))
+  }
+ }
+ function Send-Work($mode){
+  Recount
+  $targets=@($rows|Where-Object Mark)
+  if(!$targets.Count){throw 'Отметьте кокпиты'}
+  $choice='';$payload='';$items=@()
+  $write=$mode -in 'apply','clean'
+  $g=(View Game).SelectedItem.Content
+  if($mode -eq 'clean'){
+   $keys=@(ChosenKeys)
+   if(!$keys.Count){throw 'Выберите категории очистки'}
+   $choice=$keys -join ','
+  }
+  if($mode -in 'settings','apply'){$choice=$g}
+  if($mode -eq 'settings'){
+   $dialog=[Microsoft.Win32.OpenFileDialog]::new();$dialog.Filter='Эталон SIMRACE|*.sim'
+   if(!$dialog.ShowDialog($win)){return}
+   $payload=& {
+    . "$PSScriptRoot\ServiceEngine.ps1"
+    $record=Read-Record $dialog.FileName
+    if(!$record.Data.PSObject.Properties[$g]){throw 'Нет игры в эталоне'}
+    [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($record.Data.$g.Values|ConvertTo-Json -Compress -Depth 8)))
+   }
+   if($payload.Length -gt 7200){throw 'Эталон слишком большой для одной команды'}
+  }
+  $eligible=@()
+  foreach($row in $targets){
+   $reason=''
+   if(!$row.Ready -or (Get-Date) -gt $row.Last.AddSeconds(60)){$reason='Занят или нужны свежие данные'}
+   elseif($row.WaitId){$reason='Операция ещё не завершена'}
+   elseif($write -and $row.Uwf -ne 'Выкл'){$reason='Проверьте UWF'}
+   elseif($write -and (!$row.Data.preview -or (Get-Date) -gt $row.Time.AddMinutes(10))){$reason='Нужен новый анализ'}
+   elseif($mode -eq 'clean' -and (!$row.Data.sizes -or !$row.Bytes)){$reason='Нет выбранных данных'}
+   elseif($mode -eq 'apply' -and ($row.Mode -ne 'settings' -or $row.Game -ne $g -or !$row.Data.changes)){$reason='Сначала сравните настройки'}
+   if($reason){if(!$row.WaitId){$row.Message=$reason};continue}
+   $eligible+=$row
+   $items+="$($row.PC)   $(if($mode -eq 'clean'){$row.Amount}elseif($mode -eq 'apply'){$row.Message})"
+  }
+  (View Fleet).Items.Refresh()
+  if(!$eligible.Count){throw 'Нет подходящих компьютеров. Проверьте столбец «Результат».'}
+  if($write){
+   $ask=if($mode -eq 'clean'){"Удалить без восстановления? "+(($keys|ForEach-Object {$labels[$_]}) -join ', ')}else{"Применить эталон $g с локальным бэкапом?"}
+   if([Windows.MessageBox]::Show($win,"$ask`n`n$($items -join "`n")",'SIMRACE Control','YesNo','Warning','No') -ne 'Yes'){return}
+   if($eligible.PC -contains 'SIMRACE-14' -and [Windows.MessageBox]::Show($win,'Включить также управляющий ПК SIMRACE-14?','SIMRACE Control','YesNo','Warning','No') -ne 'Yes'){$eligible=@($eligible|Where-Object PC -ne 'SIMRACE-14')}
+   if(!$eligible.Count){return}
+  }
+  $public=[Security.Cryptography.X509Certificates.X509Certificate2]::new([Convert]::FromBase64String([IO.File]::ReadAllText("$PSScriptRoot\ControlPublic.txt")))
+  $cert=Get-Item "Cert:\LocalMachine\My\$($public.Thumbprint)"
+  $rsa=[Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($cert)
+  $lines=@{}
+  try{
+   foreach($row in $eligible){
+    $r=@{action='maintenance';id=[guid]::NewGuid().ToString('N');target=$row.PC;until=[string][datetime]::UtcNow.AddSeconds(60).Ticks;mode=$mode;preview=$(if($write){$row.Data.preview}else{''});choice=$choice;payload=$payload}
+    $r.signature=[Convert]::ToBase64String($rsa.SignData([Text.Encoding]::UTF8.GetBytes((Get-ControlText $r)),[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1))
+    $lines[$row.PC]=$r|ConvertTo-Json -Compress
+   }
+  }finally{$rsa.Dispose();$cert.Dispose();$public.Dispose()}
+  foreach($row in $eligible){
+   $row.WaitId=($lines[$row.PC]|ConvertFrom-Json).id;$row.Time=Get-Date;$row.Mode=$mode;$row.Game=$g;$row.Data=$null;$row.Message='Отправка…'
+  }
+  Notice "Отправлено: $($lines.Count). Пропущено: $($targets.Count-$lines.Count). Результат появится в таблице."
+  Start-ClubQuery $lines
+ }
+ function Show-Details{
+  $row=(View Fleet).SelectedItem
+  if(!$row){throw 'Выберите строку кокпита'}
+  $text=@($row.Message)
+  if($row.Data.sizes){
+   foreach($k in $labels.Keys){$text+="$($labels[$k])     $(SizeText $row.Data.sizes.$k)"}
+   $text+='';$text+='Steam • 20 крупнейших папок'
+   foreach($game in $row.Data.games){$text+="$($game.name)     $(SizeText $game.bytes)"}
+  }
+  $text+=@($row.Data.changes)
+  [void][Windows.MessageBox]::Show($win,($text -join "`n"),$row.PC)
+ }
+ (View All).Add_Click({foreach($r in $rows){$r.Mark=$r.Ready};Recount})
+ (View None).Add_Click({foreach($r in $rows){$r.Mark=$false};Recount})
+ (View Refresh).Add_Click({try{Start-ClubQuery @{}}catch{Notice $_.Exception.Message}})
+ (View Details).Add_Click({try{Show-Details}catch{Notice $_.Exception.Message}})
+ foreach($btn in 'Scan','Clean','Settings','Apply'){(View $btn).Add_Click({try{Send-Work $this.Name.ToLowerInvariant()}catch{Notice $_.Exception.Message}})}
+ $timer=[Windows.Threading.DispatcherTimer]::new();$timer.Interval=[TimeSpan]::FromMilliseconds(400)
+ $timer.Add_Tick({
+  try{
+   Finish-ClubQuery
+   $flags=($rows.Mark -join ',')+'|'+(@(ChosenKeys) -join ',')
+   if($flags -ne $script:flags){$script:flags=$flags;Recount}
+   if(!$script:job -and (Get-Date) -ge $script:next){Start-ClubQuery @{}}
+  }catch{Notice $_.Exception.Message}
+ })
+ $win.Add_Closed({$timer.Stop();if($script:job){$script:job.ps.Stop();$script:job.ps.Dispose()}})
+ Notice 'Анализ → выбор категорий → очистка. Для записи отключите UWF. Предпросмотр действует 10 минут.'
+ if($Check){Recount;$win.Content.Measure([Windows.Size]::new(1150,810));return}
+ $timer.Start();[void]$win.ShowDialog()
+}catch{if($Check){throw};[void][Windows.MessageBox]::Show($_.Exception.Message,'SIMRACE Control')}

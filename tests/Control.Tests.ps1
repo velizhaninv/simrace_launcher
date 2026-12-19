@@ -1,0 +1,72 @@
+﻿#Requires -Version 5.1
+$ErrorActionPreference='Stop'
+function Assert($test,$reason){if(!$test){throw $reason}}
+$root=Split-Path $PSScriptRoot -Parent
+. "$root\Control.ps1" -Check
+Assert ($rows.Count -eq $club.computers) 'Missing rows'
+$rows[0].Mark=$true
+$rows[0].Data=[pscustomobject]@{sizes=[pscustomobject]@{gpu=3GB;dx=1GB}}
+(View Choices).Children[0].IsChecked=$true
+Recount
+Assert ($rows[0].Bytes -eq 3GB) 'Category selection'
+$dir=Join-Path ([IO.Path]::GetTempPath()) ('sr-control-'+[guid]::NewGuid().ToString('N'))
+[void][IO.Directory]::CreateDirectory($dir)
+try{
+ Copy-Item "$root\Maintenance.ps1" $dir
+ . "$dir\Maintenance.ps1"
+ $rsa=[Security.Cryptography.RSA]::Create()
+ $req=[Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=Control Test',$rsa,[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1)
+ $cert=$req.CreateSelfSigned([DateTimeOffset]::Now.AddMinutes(-1),[DateTimeOffset]::Now.AddDays(1))
+ [IO.File]::WriteAllText("$dir\ControlPublic.txt",[Convert]::ToBase64String($cert.RawData))
+ $r=@{action='maintenance';id=[guid]::NewGuid().ToString('N');target=[Environment]::MachineName;until=[string][datetime]::UtcNow.AddSeconds(60).Ticks;mode='scan';preview='';choice='';payload=''}
+ $r.signature=[Convert]::ToBase64String($rsa.SignData([Text.Encoding]::UTF8.GetBytes((Get-ControlText $r)),[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1))
+ $r=$r|ConvertTo-Json -Compress|ConvertFrom-Json
+ Assert (Test-ControlRequest $r) 'Valid signature rejected'
+ $r.mode='clean';Assert (!(Test-ControlRequest $r)) 'Tampering accepted';$r.mode='scan'
+ $ast=[Management.Automation.Language.Parser]::ParseFile("$root\SimraceAgent.ps1",[ref]$null,[ref]$null)
+ foreach($fnName in 'Invoke-NetRequest','Get-ControlPending','Get-BusyReason','Get-SessionReport','Get-ReportPercent'){
+  $fn=$ast.Find({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $fnName},$true)
+  . ([scriptblock]::Create($fn.Extent.Text))
+ }
+ function Write-Log($text){}
+ function Test-AdminSource($addr){$addr.Equals([ipaddress]::Loopback)}
+ function Get-Pending {''}
+ $script:controlSeen=@{}
+ $script:State='idle'
+ $script:LauncherReport=@{session=$true;maintenanceReady=$true}
+ $script:LauncherSeen=Get-Date
+ Assert (!(Invoke-NetRequest $r ([ipaddress]::Loopback)).ok) 'Busy agent accepted command'
+ $script:LauncherReport.session=$false
+ Assert (!(Invoke-NetRequest $r ([ipaddress]::Any)).ok) 'Unexpected source accepted'
+ Assert ((Invoke-NetRequest $r ([ipaddress]::Loopback)).ok) 'Agent declined signed preview'
+ Assert ((Get-ControlPending).id -eq $r.id) 'Pending request missing'
+ $script:LauncherReport.maintenance=@{id=$r.id;state='done'}
+ Assert (!(Get-ControlPending)) 'Acknowledged command repeated'
+ Assert (!(Invoke-NetRequest $r ([ipaddress]::Loopback)).ok) 'Repeated request'
+ $script:TimerState='running'
+ Update-ControlWorker $r
+ Assert ($script:controlReport.state -eq 'error' -and !$script:controlWorker) 'Busy PC not protected'
+ $script:TimerState='idle'
+ $script:controlReport=$null
+ function Write-Log($text){}
+ Add-Content "$dir\Maintenance.ps1" -Encoding UTF8 -Value 'function Invoke-ControlWork($r,$store){$store.id=$r.id;return @{message="OK"}}'
+ Update-ControlWorker $r
+ for($t=0;$t -lt 100 -and $script:controlWorker;$t++){Start-Sleep -Milliseconds 50;Update-ControlWorker $r}
+ Assert ($script:controlReport.state -eq 'done' -and $script:controlStore.id -eq $r.id) "Worker: $($script:controlReport.message)"
+ $s=@{id='different';expiry=(Get-Date).AddMinutes(1)}
+ $caught=$false
+ try{Invoke-ControlWork @{mode='clean';preview='bad'} $s}catch{$caught=$true}
+ Assert $caught 'Unmatched preview'
+ Add-Type -Path "$root\CleanSet.cs"
+ $fixture=Join-Path $dir 'replay'
+ [void][IO.Directory]::CreateDirectory($fixture)
+ [IO.File]::WriteAllText("$fixture\test.rpy",'demo')
+ [IO.File]::WriteAllText("$fixture\save.ini",'keep')
+ $item=[CleanSet]::new('acc',$fixture,'.rpy');$item.Scan()
+ [IO.File]::WriteAllText("$fixture\new.rpy",'new')
+ $result=[CleanSet]::Run(@($item),$true).GetAwaiter().GetResult()
+ Assert ($result[0] -eq 1 -and !(Test-Path "$fixture\test.rpy") -and (Test-Path "$fixture\new.rpy") -and (Test-Path "$fixture\save.ini")) 'Replay scope'
+ 'PASS Control UI, categories, signature, busy session, worker, snapshot and replay filtering'
+}finally{
+ if((Split-Path $dir -Leaf) -match '^sr-control-[a-f0-9]{32}$'){Remove-Item -LiteralPath $dir -Recurse -Force}
+}

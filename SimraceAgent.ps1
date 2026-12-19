@@ -501,6 +501,7 @@ function Request-LauncherRestart {
 # Чем занят кокпит. Пустая строка: свободен.
 # Ограничитель один: сеанс в лаунчере. Сеанс завершён — можно обновлять.
 function Get-BusyReason {
+    if ($script:controlPending -or ($script:LauncherReport.maintenance.state -eq 'running' -and ((Get-Date)-$script:LauncherSeen).TotalSeconds -lt 15)) { if ((Get-ControlPending) -or $script:LauncherReport.maintenance.state -eq 'running') {return 'Обслуживание Control'} }
     if ($script:SystemManagementAvailable -and (Test-SystemBusy)) { return 'выполняется системная операция' }
     if ($script:CloseGameCmd) { return 'закрывается игра' }
     if ($script:CancelLaunchCmd) { return 'отменяется запуск игры' }
@@ -1012,7 +1013,26 @@ function Test-AdminSource([System.Net.IPAddress]$Remote) {
     return $false
 }
 
+. "$PSScriptRoot\Maintenance.ps1"
+$script:controlSeen=@{}
+function Get-ControlPending {
+ if($script:controlPending -and ($script:controlPending.until -lt [datetime]::UtcNow.Ticks -or $script:LauncherReport.maintenance.id -eq $script:controlPending.id)){$script:controlPending=$null}
+ return $script:controlPending
+}
 function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
+    if($Request.action -eq 'maintenance'){
+        if(!(Test-AdminSource $Remote) -or !(Test-ControlRequest $Request)){return @{ok=$false;error='Нет доступа или неверная подпись'}}
+        $session=Get-SessionReport
+        if(!$session -or !$script:LauncherReport.maintenanceReady){return @{ok=$false;error='Нет актуального лаунчера'}}
+        if($session.active -or $session.game -or (Get-BusyReason) -or $script:SteamJob -or $script:State -ne 'idle' -or (Get-Pending)){return @{ok=$false;error='Кокпит занят'}}
+        if($Request.mode -in 'clean','apply' -and (!$script:StatusFilter -or $script:StatusFilter.CurrentEnabled)){return @{ok=$false;error='Проверьте UWF'}}
+        foreach($k in @($script:controlSeen.Keys)){if($script:controlSeen[$k] -lt [datetime]::UtcNow.Ticks){$script:controlSeen.Remove($k)}}
+        if($script:controlSeen.ContainsKey($Request.id)){return @{ok=$false;error='Повтор запроса'}}
+        $script:controlSeen[$Request.id]=[long]$Request.until
+        $script:controlPending=$Request
+        Write-Log "Control $($Request.id) $($Request.mode) $($Request.choice) $Remote"
+        return @{ok=$true;id=$Request.id}
+    }
     if ($Request.action -in 'system-command','system-details') {
         if (-not (Test-AdminSource $Remote)) { return @{ok=$false;error='Доступ только с управляющего ПК'} }
         if (-not $script:SystemManagementAvailable) { return @{ok=$false;error='Обнови агент: системное управление недоступно'} }
@@ -1076,6 +1096,9 @@ function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
                 supportsLauncherRestore = [bool]$script:LauncherReport.supportsLauncherRestore
                 launcherMinimized = [bool]($script:LauncherReport.launcherMinimized -and ((Get-Date) - $script:LauncherSeen).TotalSeconds -lt 15)
                 minimizeError = $script:MinimizeError
+                controlFree = [IO.DriveInfo]::new($env:SystemDrive).AvailableFreeSpace
+                controlReady = [bool]$script:LauncherReport.maintenanceReady
+                controlResult = $(if($script:LauncherReport.maintenance -and (Get-SessionReport) -and (Test-AdminSource $Remote)){$script:LauncherReport.maintenance})
                 session = Get-SessionReport
                 uwfKnown = [bool]$filter
                 telemetryAt = $(if ($script:TelemetryAt) { $script:TelemetryAt.ToString('o') } else { '' })
@@ -1582,6 +1605,7 @@ function Invoke-Request($Request) {
             elseif ($Request.launcherMinimized) { $script:MinimizeError = '' }
             $filter = $script:StatusFilter
             return @{ ok = $true; state = $script:State; message = $script:Message; updateOk = $script:UpdateOk; uwfNow = [bool]($filter -and $filter.CurrentEnabled); version = Get-InstalledVersion; volume = $script:VolumeCmd; endSession = $script:EndSessionCmd; minimizeLauncher = $script:MinimizeCmd
+                maintenance = $(if($script:controlPending){Get-ControlPending})
                 startSession = $script:StartSessionCmd
                 closeGame = $script:CloseGameCmd
                 cancelLaunch = $script:CancelLaunchCmd

@@ -97,6 +97,7 @@ $script:NetworkClubCount = $(if ($script:Club.computers) { [int]$script:Club.com
   <DockPanel Margin="28,16,28,18">
     <!-- Над списком: выбор кокпитов и обновление списка -->
     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+      <Button x:Name="BtnControlCenter" DockPanel.Dock="Right" Content="Control" Visibility="Collapsed" Foreground="#FDAB01" Style="{StaticResource Link}" Margin="0,0,8,0"/>
       <Button x:Name="BtnRefresh" DockPanel.Dock="Right" Content="↻  Обновить список" Style="{StaticResource Link}" Margin="0"/>
       <Button x:Name="BtnStats" DockPanel.Dock="Right" Content="Статистика сеансов" Style="{StaticResource Link}" Margin="0,0,6,0"/>
       <TextBlock x:Name="TxtLatest" DockPanel.Dock="Right" FontSize="14" Foreground="#7C8085" VerticalAlignment="Center" Margin="0,0,14,0"/>
@@ -804,6 +805,15 @@ foreach ($row in $script:RowMap.Values) {
 Update-LauncherWindowButton
 $BtnLock.Add_Click({ Start-RemoteCommand 'lock' })
 $BtnWake.Add_Click({ Start-Wake })
+if ([Environment]::MachineName -eq 'SIMRACE-14') {
+    $controlButton = $Window.FindName('BtnControlCenter')
+    $controlButton.Visibility = 'Visible'
+    $controlButton.Add_Click({
+        $file = Join-Path $env:ProgramFiles 'SIMRACE\Launcher\Control.ps1'
+        if (!(Test-Path -LiteralPath $file)) { $TxtStatus.Text='SIMRACE Control не установлен.'; return }
+        Start-Process "$PSHOME\powershell.exe" -WindowStyle Hidden -ArgumentList ('-NoProfile -STA -ExecutionPolicy Bypass -File "' + $file + '"')
+    })
+}
 $BtnStats.Add_Click({
     $file = Join-Path $PSScriptRoot 'Stats.ps1'
     Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-WindowStyle', 'Hidden', '-File', "`"$file`"")
