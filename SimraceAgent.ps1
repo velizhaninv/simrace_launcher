@@ -343,6 +343,7 @@ function Update-OverlayCache {
         try {
             $result = @($job.Ps.EndInvoke($job.Async)) | Select-Object -Last 1
             if ($result) {
+                if ($null -ne $result.Volumes) { $script:ControlVolumes = @($result.Volumes) }
                 if ($result.Filter) { $script:StatusFilter = $result.Filter }
                 if ($result.OverlayOk) { $script:OverlayData = $result.Overlay }
                 if ($result.PagesOk) { $script:OverlayData.pages = @($result.Pages) }
@@ -361,6 +362,7 @@ function Update-OverlayCache {
     }
     if ((Get-Date) -lt $script:OverlayNext) { return }
     $worker = [powershell]::Create()
+    [void]$worker.AddScript("function Get-ControlVolumes { ${function:Get-ControlVolumes} }")
     [void]$worker.AddScript({
         function Select-LanIPv4($Adapters, $Configurations) {
             $connected = @($Adapters | Where-Object { $_.PhysicalAdapter -eq $true -and $_.NetConnectionStatus -eq 2 } | ForEach-Object { $_.Index })
@@ -390,6 +392,7 @@ function Update-OverlayCache {
             $r.LanIps = @(Select-LanIPv4 $adapters $configurations)
             $r.LanIpsOk = $true
         } catch { }
+        $r.Volumes = @(Get-ControlVolumes)
         return $r
     })
     try { $script:TelemetryJob = @{ Ps = $worker; Async = $worker.BeginInvoke() } }
@@ -1096,7 +1099,7 @@ function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
                 supportsLauncherRestore = [bool]$script:LauncherReport.supportsLauncherRestore
                 launcherMinimized = [bool]($script:LauncherReport.launcherMinimized -and ((Get-Date) - $script:LauncherSeen).TotalSeconds -lt 15)
                 minimizeError = $script:MinimizeError
-                controlVolumes = @(Get-ControlVolumes)
+                controlVolumes = @($script:ControlVolumes)
                 controlFree = [IO.DriveInfo]::new($env:SystemDrive).AvailableFreeSpace
                 controlReady = [bool]$script:LauncherReport.maintenanceReady
                 controlResult = $(if($script:LauncherReport.maintenance -and (Get-SessionReport) -and (Test-AdminSource $Remote)){$script:LauncherReport.maintenance})
