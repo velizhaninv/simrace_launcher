@@ -1,30 +1,30 @@
 ﻿<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Title="SIMRACE Control" Width="1310" Height="910" MinWidth="1100" MinHeight="620" Background="#111316" Foreground="White" FontFamily="Segoe UI" FontSize="15" WindowStartupLocation="CenterScreen">
  <Window.Resources>
   <Style TargetType="Button"><Setter Property="Background" Value="#2C3036"/><Setter Property="Foreground" Value="White"/><Setter Property="Margin" Value="8,0,0,0"/><Setter Property="Padding" Value="16,10"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border Name="B" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Opacity" Value=".75"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="B" Property="Opacity" Value=".45"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
-  <Style TargetType="DataGridColumnHeader"><Setter Property="Background" Value="#25292E"/><Setter Property="Foreground" Value="#B4BBC5"/><Setter Property="Padding" Value="10,8"/></Style>
-  <Style TargetType="DataGridCell"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="DataGridCell"><Border Padding="10,0"><ContentPresenter VerticalAlignment="Center"/></Border></ControlTemplate></Setter.Value></Setter></Style>
  </Window.Resources>
  <DockPanel>
- <Border DockPanel.Dock="Left" Background="#1B1C1F" Padding="12,26" Width="184">
+ <Border DockPanel.Dock="Left" Background="#1B1C1F" Padding="12,14" Width="208">
   <DockPanel>
    <StackPanel DockPanel.Dock="Bottom"><TextBlock Foreground="#FFB322" Text="SIMRACE-14" FontWeight="SemiBold"/><TextBlock Foreground="#A1A7B0" Text="Управляющий ПК"/></StackPanel>
-   <StackPanel Name="Menu">
+   <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Name="Menu">
     <TextBlock FontSize="13" Foreground="#A1A7B0" Margin="10,0,0,14" Text="КЛУБ"/>
-    <Button Name="OverviewTab" Content="Обзор"/><Button Name="PresetsTab" Content="Эталоны"/>
-    <Button Name="DiskTab" Content="Диски"/><Button Name="CleanTab" Content="Очистка"/>
-    <Button Name="HudTab" Content="AC • HUD и FFB"/><Button Name="UndoTab" Content="Откат"/><Button Name="WindowsTab" Content="Windows"/>
+    <Button Name="OverviewTab" Content="Кокпиты"/>
+    <TextBlock Foreground="#A1A7B0" Margin="12,10" Text="ИГРЫ"/>
+    <StackPanel Name="GamesMenu"/>
+    <TextBlock Foreground="#A1A7B0" Margin="12,10" Text="ОБСЛУЖИВАНИЕ"/>
+    <Button Name="DiskTab" Content="Диски и очистка"/>
+    <Button Name="WindowsTab" Content="Windows"/>
+    <Button Name="UndoTab" Content="Восстановление"/>
     <Button Name="LogTab" Content="Журнал"/>
-    <TextBlock FontSize="13" Foreground="#A1A7B0" Margin="10,24,0,14" Text="НА ЭТОМ ПК"/>
-    <Button Name="LocalTab" Content="Игры и Service"/>
-   </StackPanel>
+   </StackPanel></ScrollViewer>
   </DockPanel>
  </Border>
- <DockPanel Margin="22,20">
+ <DockPanel Margin="22,12">
   <DockPanel DockPanel.Dock="Top">
-   <Button DockPanel.Dock="Right" Name="Refresh" Background="#FFAE18" Foreground="#171717" FontWeight="SemiBold" Content="Обновить"/>
-   <TextBlock FontSize="26" FontWeight="Bold" VerticalAlignment="Center"><Run Foreground="#FFAE18">SIMRACE</Run> Control</TextBlock>
+   <Button DockPanel.Dock="Right" Name="Refresh" Background="#FFAE18" Foreground="#171717" FontWeight="SemiBold" Content="Обновить статусы"/>
+   <TextBlock FontSize="26" FontWeight="Bold" VerticalAlignment="Center"><Run Foreground="#FFAE18">SIMRACE</Run> Control  ·  <Run Name="PageTitle">Кокпиты</Run></TextBlock>
   </DockPanel>
-  <TextBlock Name="Summary" DockPanel.Dock="Top" Margin="0,18,0,16" FontSize="19" FontWeight="SemiBold" Text="Получаю состояние кокпитов…"/>
+  <TextBlock Name="Summary" DockPanel.Dock="Top" Margin="0,10,0,10" FontSize="19" FontWeight="SemiBold" Text="Получаю состояние кокпитов…"/>
   <TextBlock DockPanel.Dock="Bottom" Name="Status" Margin="0,12,0,0" Foreground="#ACB4BF" TextWrapping="Wrap" Text="Опрос через агент лаунчера"/>
   <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
    <WrapPanel Margin="0,0,0,8">
@@ -34,21 +34,21 @@
    <Border Background="#1D2025" CornerRadius="8" Padding="12">
     <StackPanel>
      <TextBlock Name="Help" Foreground="#CCD1D9" TextWrapping="Wrap" Margin="8,2,0,8"/>
-     <StackPanel Name="HudTools">
-      <WrapPanel>
-       <Button Name="HudSave" Content="Собрать HUD с №14"/>
-       <Button Name="HudDiff" Content="Сравнить HUD…"/>
-       <Button Name="HudApply" Foreground="#FFBA4A" Content="Применить только HUD"/>
+     <StackPanel>
+      <WrapPanel Name="AcModes" Margin="0,0,0,10"><Button Name="ProfileMode" Content="Настройки игры"/><Button Name="HudTab" Content="HUD"/><Button Name="CarTab" Content="FFB машин"/></WrapPanel>
+      <WrapPanel Name="HudTools"><Button Name="HudSave" Content="1. Собрать HUD с №14"/>
+       <Button Name="HudDiff" Content="2. Сравнить HUD…"/>
+       <Button Name="HudApply" Foreground="#FFBA4A" Content="3. Применить HUD"/>
       </WrapPanel>
-      <WrapPanel Margin="0,10,0,0">
-       <Button Name="CarDiff" Content="Проверить FFB машин"/>
-       <Button Name="CarApply" Foreground="#FFBA4A" Content="Сбросить FFB машин до 100%"/>
+      <WrapPanel Name="CarTools">
+       <Button Name="CarDiff" Content="1. Проверить машины"/>
+       <Button Name="CarApply" Foreground="#FFBA4A" Content="2. Сбросить FFB машин до 100%"/>
       </WrapPanel>
      </StackPanel>
      <WrapPanel Name="Capture">
       <ComboBox Name="Source" Width="148" Margin="8,0" VerticalContentAlignment="Center"/>
-      <WrapPanel Name="PickGames" VerticalAlignment="Center"/>
-      <Button Name="Collect" Content="Собрать эталон" Foreground="#FFBA4A"/>
+
+      <Button Name="Collect" Content="Сохранить эталон" Foreground="#FFBA4A"/>
       <Button Name="Library" Content="Папка эталонов"/>
      </WrapPanel>
      <WrapPanel Name="Choices" Margin="0,0,0,6"/>
@@ -56,22 +56,30 @@
       <Button Name="Scan" Content="Анализ дисков"/><Button Name="Clean" Content="Очистить" Foreground="#FFBA4A"/>
      </WrapPanel>
      <WrapPanel Name="Transfer" Margin="0,8,0,0">
-      <ComboBox Name="Game" Width="90" Margin="8,0,0,0" FontSize="16" SelectedIndex="0" VerticalContentAlignment="Center"><ComboBoxItem>AC</ComboBoxItem><ComboBoxItem>ACC</ComboBoxItem><ComboBoxItem>IR</ComboBoxItem><ComboBoxItem>ETS</ComboBoxItem><ComboBoxItem Name="UndoHud" Tag="HUD">HUD</ComboBoxItem><ComboBoxItem Name="UndoCar" Tag="CARFFB">FFB</ComboBoxItem></ComboBox>
-      <Button Name="Settings" Content="Сравнить с эталоном…"/><Button Name="Apply" Content="Применить эталон"/>
-      <Button Name="Rollback" Content="Проверить последнюю копию"/><Button Name="Undo" Content="Выполнить откат"/>
+      <ComboBox Name="Game" Width="110" Margin="8,0,0,0" FontSize="16" SelectedIndex="0" VerticalContentAlignment="Center"><ComboBoxItem>AC</ComboBoxItem><ComboBoxItem>ACC</ComboBoxItem><ComboBoxItem>ETS</ComboBoxItem><ComboBoxItem Name="UndoHud" Tag="HUD">HUD</ComboBoxItem><ComboBoxItem Name="UndoCar" Tag="CARFFB">FFB</ComboBoxItem></ComboBox>
+      <Button Name="Settings" Content="1. Выбрать файл и сравнить…"/><Button Name="Apply" Content="2. Применить эталон"/>
+      <Button Name="Rollback" Content="Проверить последнюю копию"/><Button Name="Undo" Content="Восстановить"/>
      </WrapPanel>
     </StackPanel>
    </Border>
-  </StackPanel>  <DataGrid Name="Fleet" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserReorderColumns="False" CanUserResizeRows="False" CanUserSortColumns="False" HeadersVisibility="Column" GridLinesVisibility="None" BorderThickness="0" Background="#181B1E" RowBackground="#181B1E" AlternatingRowBackground="#1E2126" Foreground="White" RowHeight="34" SelectionMode="Single">
-   <DataGrid.Columns>
-    <DataGridTemplateColumn Header="ПК" Width="136"><DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox Content="{Binding PC}" Foreground="White" IsChecked="{Binding Mark,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
-    <DataGridTemplateColumn Header="Сеанс" Width="108"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Link}" Foreground="{Binding Color}"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
-    <DataGridTextColumn Header="Свободно C:" Binding="{Binding Free}" Width="118"/>
-    <DataGridTextColumn Header="UWF" Binding="{Binding Uwf}" Width="80"/>
-    <DataGridTextColumn Header="К очистке" Binding="{Binding Amount}" Width="114"/>
-    <DataGridTextColumn Header="Версия" Binding="{Binding Version}" Width="130"/>
-    <DataGridTextColumn Header="Результат" Binding="{Binding Message}" Width="*"/>
-   </DataGrid.Columns>
-  </DataGrid>
+  </StackPanel>  <ListBox Name="Fleet" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
+   <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
+   <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+    <Border Name="Tile" Width="249" Margin="4" Padding="12,10" CornerRadius="10" Background="#20252B" BorderThickness="1" BorderBrush="#303842">
+     <StackPanel>
+      <DockPanel><TextBlock DockPanel.Dock="Right" Foreground="#ABB6C2" Text="{Binding Uwf,StringFormat=UWF {0}}"/>
+      <CheckBox Content="{Binding PC}" FontSize="16" FontWeight="SemiBold" Foreground="White" IsChecked="{Binding Mark,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"/></DockPanel>
+      <TextBlock Margin="0,5" Text="{Binding Link}" TextTrimming="CharacterEllipsis" Foreground="{Binding Color}"/>
+      <ItemsControl ItemsSource="{Binding Volumes}"><ItemsControl.ItemTemplate><DataTemplate>
+       <StackPanel Margin="0,2"><TextBlock FontSize="13" Foreground="#DEE5ED" Text="{Binding Label}"/><Grid Height="4" Margin="0,3" Background="#394350"><Rectangle HorizontalAlignment="Left" Width="{Binding BarWidth}" Fill="{Binding Tint}"/></Grid></StackPanel>
+      </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+      <TextBlock Foreground="#82C8FE" TextWrapping="Wrap" FontSize="13" Text="{Binding GameInfo}"><TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding GameInfo}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+      <TextBlock Foreground="#FFCA77" TextWrapping="Wrap" FontSize="13" Text="{Binding Message}"><TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding Message}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+      <DockPanel Margin="0,4,0,0"><TextBlock DockPanel.Dock="Right" Foreground="#F6BA54" FontSize="12" Text="{Binding Amount}"/><TextBlock FontSize="12" Foreground="#A0ADBC" Text="{Binding Version}"/></DockPanel>
+     </StackPanel>
+    </Border>
+    <ControlTemplate.Triggers><Trigger Property="IsSelected" Value="True"><Setter TargetName="Tile" Property="BorderBrush" Value="#84BAFF"/></Trigger><DataTrigger Binding="{Binding Mark}" Value="True"><Setter TargetName="Tile" Property="Background" Value="#343026"/><Setter TargetName="Tile" Property="BorderBrush" Value="#FFB322"/></DataTrigger></ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter></Style></ListBox.ItemContainerStyle>
+  </ListBox>
  </DockPanel>
 </DockPanel></Window>

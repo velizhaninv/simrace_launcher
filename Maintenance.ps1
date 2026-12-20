@@ -16,6 +16,49 @@ function Test-ControlRequest($r) {
   finally{$key.Dispose();$cert.Dispose()}
  }catch{return $false}
 }
+function Get-ControlVolumes {
+ foreach($drive in [IO.DriveInfo]::GetDrives()){
+  try{
+   if($drive.DriveType -eq 'Fixed' -and $drive.IsReady -and $drive.TotalSize -gt 0){
+    [pscustomobject]@{drive=$drive.Name.Substring(0,2);free=$drive.AvailableFreeSpace;total=$drive.TotalSize}
+   }
+  }catch{continue}
+ }
+}
+function Get-ControlLibraries {
+ $roots=@()
+ $letters=@(Get-ControlVolumes|ForEach-Object {$_.drive})
+ foreach($letter in $letters){$roots+="$letter\SteamLibrary";$roots+="$letter\Steam";$roots+="$letter\Program Files (x86)\Steam"}
+ $steam=(Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction SilentlyContinue).SteamPath
+ if($steam){$roots+=$steam.Replace('/','\')}
+ $paths=@($roots)
+ foreach($root in $roots|Sort-Object -Unique){
+  if($root -notmatch '^[A-Za-z]:\\' -or $root.Substring(0,2) -notin $letters){continue}
+  foreach($line in Get-Content -LiteralPath "$root\steamapps\libraryfolders.vdf" -Encoding UTF8 -ErrorAction SilentlyContinue){
+   if($line -match '^\s*"path"\s+"([^"]+)"'){$paths+=$Matches[1].Replace('\\','\')}
+  }
+ }
+ foreach($path in $paths|Sort-Object -Unique){
+  if($path -match '^[A-Za-z]:\\' -and $path.Substring(0,2) -in $letters -and [IO.Directory]::Exists("$path\steamapps\common")){"$path\steamapps"}
+ }
+}
+function Get-ControlGames($libraries){
+ foreach($lib in $libraries){
+  $ids=@{}
+  foreach($manifest in Get-ChildItem -LiteralPath $lib -Filter 'appmanifest_*.acf' -File -ErrorAction SilentlyContinue){
+   if($manifest.BaseName -notmatch '^appmanifest_(\d+)$'){continue}
+   $id=$Matches[1]
+   foreach($line in Get-Content -LiteralPath $manifest.FullName -Encoding UTF8 -ErrorAction SilentlyContinue){
+    if($line -match '^\s*"installdir"\s+"([^"]+)"'){$ids[$Matches[1]]=$id;break}
+   }
+  }
+  foreach($folder in Get-ChildItem -LiteralPath "$lib\common" -Directory -ErrorAction SilentlyContinue){
+   if($folder.Name -match 'iracing' -or $ids[$folder.Name] -eq '266410'){continue}
+   $size=[DiskUsage]::Measure($folder.FullName)
+   [pscustomobject]@{drive=$lib.Substring(0,2);name=$folder.Name.Substring(0,[Math]::Min(60,$folder.Name.Length));appId=$ids[$folder.Name];bytes=$size[0]}
+  }
+ }
+}
 function Get-ControlSets {
  $local=[Environment]::GetFolderPath('LocalApplicationData')
  $docs=[Environment]::GetFolderPath('MyDocuments')
@@ -28,7 +71,6 @@ function Get-ControlSets {
  [CleanSet]::new('bin',"$env:SystemDrive\",'bin')
  [CleanSet]::new('ac',"$docs\Assetto Corsa\replay",'.acreplay')
  [CleanSet]::new('acc',"$docs\Assetto Corsa Competizione\Replay",'.rpy')
- [CleanSet]::new('ir',"$docs\iRacing\replay",'.rpy')
  [CleanSet]::new('lmu',"$steam\common\Le Mans Ultimate\UserData\Replays",'.vcr')
 }
 function Invoke-ControlWork($r,$store){
@@ -66,11 +108,9 @@ function Invoke-ControlWork($r,$store){
   foreach($item in $store.items){$sizes[$item.Title]=$item.Bytes;$skip+=$item.Skipped}
   $result.sizes=$sizes
   $result.message="Анализ готов. Пропущено: $skip"
-  $dir="${env:ProgramFiles(x86)}\Steam\steamapps\common"
-  $result.games=@(Get-ChildItem -LiteralPath $dir -Directory -ErrorAction SilentlyContinue|Select-Object -First 60|ForEach-Object {
-   $size=[DiskUsage]::Measure($_.FullName)
-   [pscustomobject]@{name=$_.Name.Substring(0,[Math]::Min(60,$_.Name.Length));bytes=$size[0]}
-  }|Sort-Object bytes -Descending|Select-Object -First 20)
+  $libs=@(Get-ControlLibraries)
+  $result.libraryScan=$libs.Count -gt 0
+  $result.games=@(Get-ControlGames $libs|Sort-Object bytes -Descending|Select-Object -First 100)
  }elseif($r.mode -eq 'collect'){
   . "$PSScriptRoot\ServiceEngine.ps1"
   if($r.choice -ceq 'HUD'){
@@ -80,7 +120,7 @@ function Invoke-ControlWork($r,$store){
    return @{message='HUD AC • четыре раскладки';bundle=$hud}
   }
   $requested=@($r.choice.Split(',')|Select-Object -Unique)
-  if(!$requested.Count -or @($requested|Where-Object {$_ -cnotin 'AC','ACC','ETS','IR'}).Count){throw 'Неизвестная игра'}
+  if(!$requested.Count -or @($requested|Where-Object {$_ -cnotin 'AC','ACC','ETS'}).Count){throw 'Неизвестная игра'}
   $collected=@{};$failed=@()
   foreach($g in $requested){
    try{
@@ -107,7 +147,7 @@ function Invoke-ControlWork($r,$store){
   if(![IO.Directory]::Exists($vault)){throw 'Копий пока нет'}
   Assert-AcPlainPath $vault
   $copy=Get-ChildItem -LiteralPath $vault -Directory | Where-Object {
-   $_.Name -cmatch '^\d{8}-\d{9}_(AC|ACC|IR|ETS|HUD|CARFFB)_[a-f0-9]{6}$' -and $_.Name.Split('_')[1] -ceq $r.choice -and [IO.File]::Exists((Join-Path $_.FullName 'index.sim'))
+   $_.Name -cmatch '^\d{8}-\d{9}_(AC|ACC|ETS|HUD|CARFFB)_[a-f0-9]{6}$' -and $_.Name.Split('_')[1] -ceq $r.choice -and [IO.File]::Exists((Join-Path $_.FullName 'index.sim'))
   }|Sort-Object Name -Descending|Select-Object -First 1
   if(!$copy){throw 'Нет отдельной копии этой игры'}
   Assert-AcPlainPath $copy.FullName
@@ -130,7 +170,7 @@ function Invoke-ControlWork($r,$store){
   }
   $result.changes=@($store.plan|ForEach-Object {$_.Label})
  }elseif($r.mode -eq 'settings'){
-  if($r.choice -cnotin 'AC','ACC','ETS','IR'){throw 'Неизвестная игра'}
+  if($r.choice -cnotin 'AC','ACC','ETS'){throw 'Неизвестная игра'}
   . "$PSScriptRoot\ServiceEngine.ps1"
   $g=$r.choice
   if($g -eq 'ETS'){

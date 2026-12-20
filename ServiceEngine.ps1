@@ -4,9 +4,8 @@ if(!('Fields' -as [type])){Add-Type -Path "$PSScriptRoot/Fields.cs"}
 $docs=[Environment]::GetFolderPath('MyDocuments')
 $pack=Join-Path $PSScriptRoot 'Эталон.sim'
 $vault=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'SIMRACE/Service/Backups'
-$games=[ordered]@{AC='Assetto Corsa';ACC='Assetto Corsa Competizione';ETS='Euro Truck Simulator 2';IR='iRacing'}
+$games=[ordered]@{AC='Assetto Corsa';ACC='Assetto Corsa Competizione';ETS='Euro Truck Simulator 2'}
 $files=@{
- IR=[ordered]@{ira='app.ini';irv='rendererDX11Monitor.ini'}
  AC=[ordered]@{acff='controls.ini';acv='video.ini';aca='audio.ini';ach='gameplay.ini'}
  ACC=[ordered]@{ccff='controls.json';ccm='menuSettings.json';cch='hud.json'}
  ETS=[ordered]@{etv='config.cfg';eta='config_local.cfg';eth='config.cfg';etff='controls.sii'}
@@ -34,7 +33,6 @@ function Get-EtsProfiles {
 }
 function Resolve-Game($game,$profilePath=$script:etsPath){
  $root=switch($game){
-  IR {Join-Path $docs 'iRacing'}
   AC {Join-Path $docs 'Assetto Corsa/cfg'}
   ACC {Join-Path $docs 'Assetto Corsa Competizione/Config'}
   ETS {Join-Path $docs 'Euro Truck Simulator 2'}
@@ -59,7 +57,7 @@ function Resolve-Game($game,$profilePath=$script:etsPath){
  }
 }
 function Assert-Quiet($selection,[bool]$writing){
- $names=@{IR='iRacingSim64DX11,iRacingUI,iRacingSim64DX11R';AC='acs,acs_x86,AssettoCorsa,Content Manager,ContentManager,CM';ACC='AC2-Win64-Shipping,acc';ETS='eurotrucks2';Server='acServer,acServerWrapper,Content Manager,ContentManager,CM'}
+ $names=@{AC='acs,acs_x86,AssettoCorsa,Content Manager,ContentManager,CM';ACC='AC2-Win64-Shipping,acc';ETS='eurotrucks2';Server='acServer,acServerWrapper,Content Manager,ContentManager,CM'}
  foreach($g in $selection){
   if($g -in 'HUD','CARFFB'){$g='AC'}
   $running=@(Get-Process -Name ($names[$g].Split(',')) -ErrorAction SilentlyContinue)

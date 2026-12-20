@@ -44,25 +44,77 @@ function Save-ControlBundle($source,$result,$selection){
  Save-Record $dst @{Version=1;Data=$out}
  $dst
 }
-function Select-Section($section){
- $sets=@{HudTab='HudTools';OverviewTab='';PresetsTab='Capture Transfer Settings Apply';DiskTab='Storage';CleanTab='Storage Choices Clean';UndoTab='Transfer Rollback Undo'}
- $help=@{HudTab='HUD и FFB применяются отдельно. Для HUD отметьте получателей и сравните файл. Для FFB сначала проверьте машины. Откат доступен отдельно для каждого действия.';OverviewTab='Отметьте кокпиты и выберите раздел слева. Для изменений требуется свободный сеанс и отключённый UWF.';PresetsTab='Выберите источник и игры для сбора. Для применения отметьте получателей в таблице и сравните настройки выбранной игры.';DiskTab='Выполните анализ и откройте «Подробности» нужной строки.';CleanTab='Выполните анализ, выберите категории и проверьте объём. Удаление необратимо.';UndoTab='Проверяется последняя отдельная копия выбранной игры. Для более ранних копий откройте локальный Service.'}
- foreach($n in 'HudTools','Capture','Transfer','Settings','Apply','Storage','Clean','Choices','Rollback','Undo'){
-  (View $n).Visibility=if($n -in $sets[$section].Split(' ')){'Visible'}else{'Collapsed'}
+$script:catalog=[ordered]@{}
+$script:gameButtons=@{}
+$script:activeGame=''
+$aliases=@{'assetto-corsa'='AC';acc='ACC';ets2='ETS';'assetto-corsa-evo'='AC EVO';'le-mans-ultimate'='LMU';'city-car-driving-2'='City Car Driving 2';ams2='AMS2'}
+$apps=(Get-Content "$PSScriptRoot\apps.json" -Raw -Encoding UTF8|ConvertFrom-Json).apps
+foreach($app in $apps|Where-Object {$_.id -ne 'iracing'}|Sort-Object @{Expression={switch($_.id){'assetto-corsa'{0};'acc'{1};'ets2'{2};default{3}}}},name){
+ $id=$app.id
+ $label=if($aliases[$id]){$aliases[$id]}else{$app.name}
+ $script:catalog[$id]=$app
+ $b=[Windows.Controls.Button]::new();$b.Content=$label;$b.Tag=$id;$b.ToolTip=$app.name
+ $b.Add_Click({Select-Section $this.Tag})
+ $script:gameButtons[$id]=$b
+ [void](View GamesMenu).Children.Add($b)
+}
+function Update-GameCards{
+ foreach($row in $rows){
+  $row.GameInfo=''
+  if($script:activeGame){
+   $app=$script:catalog[$script:activeGame]
+   $found=@($row.Inventory|Where-Object {$_.appId -and $_.appId -eq $app.steamAppId})
+   if($found.Count){$row.GameInfo=($found|ForEach-Object {"$($_.drive)  $(SizeText $_.bytes)"}) -join ' · '}
+   elseif($row.HasScan){$row.GameInfo='Нет в найденных библиотеках Steam'}
+  }
  }
- foreach($n in $sets.Keys){(View $n).Foreground=if($section -eq $n){'#FFBA4A'}else{'White'}}
- if($section -ne 'UndoTab' -and (View Game).SelectedIndex -ge 4){(View Game).SelectedIndex=0}
- foreach($n in 'UndoHud','UndoCar'){(View $n).Visibility=if($section -eq 'UndoTab'){'Visible'}else{'Collapsed'}}
- (View Help).Text=$help[$section]
 }
-foreach($button in (View Menu).Children){
- if($button -is [Windows.Controls.Button]){$button.Margin='0,0,0,7'}
+function Select-Section($section){
+ $visible=@()
+ $title='Кокпиты'
+ $help='Отметьте ПК на карточках. Полосы показывают занятое место. Для записи завершите сеанс и отключите UWF.'
+ if($section -eq 'ProfileMode'){$section='assetto-corsa'}
+ $script:activeGame=if($section -in 'HudTab','CarTab'){'assetto-corsa'}elseif($script:catalog.Contains($section)){$section}else{''}
+ $code=$aliases[$script:activeGame]
+ if($script:activeGame){
+  $title=$script:gameButtons[$script:activeGame].Content
+  if($code -eq 'AC'){$visible+='AcModes'}
+  if($section -eq 'HudTab'){
+   $visible+='HudTools';$help='Сохраните HUD с №14 или используйте готовый файл. Отметьте получателей и сравните расположение виджетов.'
+  }elseif($section -eq 'CarTab'){
+   $visible+='CarTools';$help='Выберите ПК. Сброс вернёт множители всех машин к 100%. Общий FFB и бинды сохранятся.'
+  }elseif($code -in 'AC','ACC','ETS'){
+   $visible+=@('Capture','Transfer','Settings','Apply')
+   (View Game).SelectedIndex=@('AC','ACC','ETS').IndexOf($code)
+   $help='Сверху выберите источник эталона. Для переноса отметьте получателей на карточках и сравните файл. Сравнение действует 10 минут.'
+   if($code -eq 'AC'){$help+=' В эталон входит общий FFB. Множители машин сбрасываются отдельно.'}
+  }else{
+   $visible+='Storage';$help='Отметьте свободные ПК и запустите анализ. На карточках появятся раздел и размер игры в Steam. Перенос настроек для этой игры недоступен.'
+  }
+ }elseif($section -eq 'DiskTab'){
+  $title='Диски и очистка';$visible=@('Storage','Choices','Clean')
+  $help='Отметьте ПК и запустите анализ библиотек Steam и файлов для очистки. Выберите категории и проверьте объём перед удалением. Восстановление удалённых файлов недоступно.'
+ }elseif($section -eq 'UndoTab'){
+  $title='Восстановление';$visible=@('Transfer','Game','Rollback','Undo')
+  $help='Выберите ПК и игру или раздел AC. На каждом ПК восстановятся его настройки из последней копии перед применением. Сначала проверьте список изменений.'
+  (View Game).SelectedIndex=0
+ }
+ foreach($n in 'Capture','Transfer','Game','Settings','Apply','AcModes','HudTools','CarTools','Storage','Clean','Choices','Rollback','Undo'){
+  (View $n).Visibility=if($visible -contains $n){'Visible'}else{'Collapsed'}
+ }
+ foreach($n in 'OverviewTab','DiskTab','UndoTab','HudTab','CarTab','ProfileMode'){
+  (View $n).Foreground=if($n -eq $section -or ($n -eq 'ProfileMode' -and $section -eq 'assetto-corsa')){'#FFBA4A'}else{'White'}
+ }
+ foreach($id in $script:gameButtons.Keys){$script:gameButtons[$id].Foreground=if($id -eq $script:activeGame){'#FFBA4A'}else{'White'}}
+ (View PageTitle).Text=$title
+ (View Help).Text=$help
+ Update-GameCards
+ if(Get-Command Recount -CommandType Function -ErrorAction Ignore){Recount}else{(View Fleet).Items.Refresh()}
 }
-foreach($n in 'OverviewTab','PresetsTab','DiskTab','CleanTab','HudTab','UndoTab'){(View $n).Add_Click({Select-Section $this.Name})}
-foreach($n in 'AC','ACC','IR','ETS'){
- $b=[Windows.Controls.CheckBox]::new();$b.Content=$n;$b.Margin='6,4';$b.Foreground='White'
- [void](View PickGames).Children.Add($b)
+foreach($button in @((View Menu).Children)+@((View GamesMenu).Children)){
+ if($button -is [Windows.Controls.Button]){$button.Margin='0,0,0,3';$button.Padding='12,6'}
 }
+foreach($n in 'OverviewTab','DiskTab','UndoTab','ProfileMode','HudTab','CarTab'){(View $n).Add_Click({Select-Section $this.Name})}
 (View Source).ItemsSource=$rows.PC
 (View Source).SelectedItem='SIMRACE-14'
 (View Library).Add_Click({try{[void][IO.Directory]::CreateDirectory($script:library);Invoke-Item -LiteralPath $script:library}catch{Notice $_.Exception.Message}})
@@ -74,5 +126,5 @@ foreach($n in 'AC','ACC','IR','ETS'){
  $viewer.Content=$t;[void]$viewer.ShowDialog()
 })
 (View WindowsTab).Add_Click({try{Start-Process 'http://127.0.0.1:8014/system'}catch{Notice $_.Exception.Message}})
-(View LocalTab).Add_Click({try{& "$PSScriptRoot\LocalService.ps1" -Owner $win -Library $script:library}catch{Notice $_.Exception.Message}})
+
 Select-Section OverviewTab

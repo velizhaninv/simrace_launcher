@@ -1096,6 +1096,7 @@ function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
                 supportsLauncherRestore = [bool]$script:LauncherReport.supportsLauncherRestore
                 launcherMinimized = [bool]($script:LauncherReport.launcherMinimized -and ((Get-Date) - $script:LauncherSeen).TotalSeconds -lt 15)
                 minimizeError = $script:MinimizeError
+                controlVolumes = @(Get-ControlVolumes)
                 controlFree = [IO.DriveInfo]::new($env:SystemDrive).AvailableFreeSpace
                 controlReady = [bool]$script:LauncherReport.maintenanceReady
                 controlResult = $(if($script:LauncherReport.maintenance -and (Get-SessionReport) -and (Test-AdminSource $Remote)){$script:LauncherReport.maintenance})

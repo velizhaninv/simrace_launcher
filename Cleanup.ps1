@@ -18,7 +18,6 @@ function New-CleanList {
  [CleanSet]::new('Реплеи • Assetto Corsa',"$docs\Assetto Corsa\replay",'.acreplay')
  [CleanSet]::new('Реплеи • Assetto Corsa • файл cr',"$docs\Assetto Corsa\replay",'cr')
  [CleanSet]::new('Реплеи • ACC',"$docs\Assetto Corsa Competizione\Replay",'.rpy')
- [CleanSet]::new('Реплеи • iRacing',"$docs\iRacing\replay",'.rpy')
  [CleanSet]::new('Реплеи • Le Mans Ultimate',"$steam\common\Le Mans Ultimate\UserData\Replays",'.vcr')
 }
 function Format-CleanSize([long]$n){

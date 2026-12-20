@@ -4,13 +4,14 @@ function Assert($test,$reason){if(!$test){throw $reason}}
 $root=Split-Path $PSScriptRoot -Parent
 . "$root\Control.ps1" -Check
 Assert ($rows.Count -eq $club.computers) 'Missing rows'
-foreach($section in 'PresetsTab','DiskTab','CleanTab','UndoTab','OverviewTab'){
+Assert ($null -ne $rows[0].PSObject.Properties['ClockHint']) 'Missing clock hint'
+foreach($section in 'assetto-corsa','acc','ets2','ams2','HudTab','CarTab','DiskTab','UndoTab','OverviewTab'){
  Select-Section $section
  $win.Content.Measure([Windows.Size]::new(1080,720))
  $win.Content.Arrange([Windows.Rect]::new(0,0,1080,720))
  Assert ((View Fleet).ActualHeight -gt 100) "Missing cockpit list: $section"
 }
-Assert ((View Source).Items.Count -eq $rows.Count -and (View PickGames).Children.Count -eq 4) 'Source selection'
+Assert ((View Source).Items.Count -eq $rows.Count -and $script:gameButtons.Count -ge 11 -and !$script:gameButtons.ContainsKey('iracing')) 'Source selection'
 $rows[0].Mark=$true
 $rows[0].Data=[pscustomobject]@{sizes=[pscustomobject]@{gpu=3GB;dx=1GB}}
 (View Choices).Children[0].IsChecked=$true
@@ -19,11 +20,27 @@ Assert ($rows[0].Bytes -eq 3GB) 'Category selection'
 $dir=Join-Path ([IO.Path]::GetTempPath()) ('sr-control-'+[guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($dir)
 try{
+ Add-Type -Path "$root\DiskUsage.cs"
+ $libraries=@("$dir\lib1","$dir\lib2")
+ foreach($lib in $libraries){
+  [void][IO.Directory]::CreateDirectory("$lib\common\AC")
+  [void][IO.Directory]::CreateDirectory("$lib\common\iRacing")
+  [IO.File]::WriteAllText("$lib\common\AC\test.txt",'123')
+  [IO.File]::WriteAllText("$lib\appmanifest_244210.acf",'"installdir" "AC"')
+ }
+ $inventory=@(Get-ControlGames $libraries)
+ Assert ($inventory.Count -eq 2 -and $inventory[1].bytes -eq 3 -and $inventory[0].appId -eq '244210') 'Steam inventory'
+ $rows[0].Inventory=$inventory
+ Select-Section 'assetto-corsa'
+ Assert ($rows[0].GameInfo -and (View Game).SelectedItem.Content -eq 'AC' -and (View Capture).Visibility -eq 'Visible') 'AC profile'
+ Select-Section 'ams2'
+ Assert ((View Capture).Visibility -eq 'Collapsed' -and (View Clean).Visibility -eq 'Collapsed') 'Inventory only'
+ Select-Section OverviewTab
  Copy-Item "$root\Maintenance.ps1" $dir
  $script:library=Join-Path $dir 'Presets'
- $fake=@{IR=@{ira=@{volume='0.8'};irv=@{detail='1'}}}
+ $fake=@{ACC=@{ccff=@{gain='0.8'};ccm=@{volume='1'};cch=@{scale='1'}}}
  $bundle=[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($fake|ConvertTo-Json -Depth 6)))
- $path=Save-ControlBundle 'SIMRACE-1' @{bundle=$bundle} 'IR'
+ $path=Save-ControlBundle 'SIMRACE-1' @{bundle=$bundle} 'ACC'
  Assert (Test-Path -LiteralPath $path) 'Central preset missing'
  $declined=$false
  try{Save-ControlBundle 'SIMRACE-1' @{bundle=$bundle} 'AC'}catch{$declined=$true}

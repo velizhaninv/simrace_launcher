@@ -18,13 +18,13 @@ try{
  function View($name){$win.FindName($name)}
  function Notice($text){(View Status).Text=$text}
  function SizeText($n){if($null -eq $n){return '—'};if($n -lt 1GB){return ('{0:N0} МБ' -f ($n/1MB))};'{0:N1} ГБ' -f ($n/1GB)}
- $labels=[ordered]@{gpu='NVIDIA';dx='DirectX';ets='Кэш ETS2';steam='Кэш Steam';temp='Temp > 24 ч';bin='Корзина C:';ac='Реплеи AC';acc='ACC';ir='iRacing';lmu='LMU'}
+ $labels=[ordered]@{gpu='NVIDIA';dx='DirectX';ets='Кэш ETS2';steam='Кэш Steam';temp='Temp > 24 ч';bin='Корзина C:';ac='Реплеи AC';acc='ACC';lmu='LMU'}
  foreach($key in $labels.Keys){
   $box=[Windows.Controls.CheckBox]::new();$box.Content=$labels[$key];$box.Tag=$key;$box.Foreground='White';$box.Margin='4,4,12,4'
   [void](View Choices).Children.Add($box)
  }
  $rows=@(1..[int]$club.computers|ForEach-Object {
-  [pscustomobject]@{PC="SIMRACE-$_";Mark=$false;Ready=$false;Free='—';Link='Опрос';Color='Silver';Uwf='—';Version='—';Amount='—';Message='';Data=$null;WaitId='';Time=[datetime]::MinValue;Mode='';Game='';Bytes=0L;Last=[datetime]::MinValue;Info=''}
+  [pscustomobject]@{PC="SIMRACE-$_";ClockHint='';Mark=$false;Ready=$false;Free='—';Link='Опрос';Color='Silver';Uwf='—';Version='—';Amount='';Message='';Data=$null;WaitId='';Time=[datetime]::MinValue;Mode='';Game='';Bytes=0L;Last=[datetime]::MinValue;Info='';Volumes=@();Inventory=@();HasScan=$false;GameInfo=''}
  })
  (View Fleet).ItemsSource=$rows
  . "$PSScriptRoot\ServicePanel.ps1"
@@ -36,11 +36,11 @@ try{
    $row.Bytes=0L
    if($row.Data.sizes){
     foreach($k in $keys){$row.Bytes+=[long]$row.Data.sizes.$k}
-    $row.Amount=SizeText $row.Bytes
-   }else{$row.Amount='—'}
+    $row.Amount="Очистка ≈ $(SizeText $row.Bytes)"
+   }else{$row.Amount=''}
    if($row.Mark){$sum+=$row.Bytes;$num++}
   }
-  (View Total).Text="Выбрано ПК: $num    ·    ≈ $(SizeText $sum)"
+  (View Total).Text="Выбрано ПК: $num"+$(if((View Clean).Visibility -eq "Visible"){"    ·    ≈ $(SizeText $sum)"})
   (View Fleet).Items.Refresh()
  }
  function Start-ClubQuery($lines){
@@ -66,15 +66,29 @@ try{
     if($j.sent.Count){
      if($j.sent.ContainsKey($name)){
       if($v.ok -and $v.id -eq $row.WaitId){$row.Message='Принято'}
-      elseif($v.error){$row.Message=$v.error;$row.WaitId=''}
+      elseif($v.error){$row.Message=if($v.error -eq 'Нет доступа или неверная подпись' -and $row.ClockHint){$row.ClockHint}else{$v.error};$row.WaitId=''}
       else{$row.Message='Нет подтверждения'}
      }
      continue
     }
-    $row.Ready=$false;$row.Link='Нет ответа';$row.Color='Silver';$row.Free='—';$row.Uwf='—';$row.Version='—'
+    $row.Ready=$false;$row.Link='Нет ответа';$row.Color='Silver';$row.Volumes=@();$row.Free='—';$row.Uwf='—';$row.Version='—'
     if($row.WaitId -and (Get-Date) -gt $row.Time.AddMinutes(5)){$row.Message='Нет результата. Проверьте ПК';$row.WaitId=''}
     if(!$v.ok -or $v.computer -ne $name){continue}
+    $row.ClockHint=''
+    if($v.observedAt){
+     try{
+      $delta=([datetimeoffset]::Parse([string]$v.observedAt).UtcDateTime-[datetime]::UtcNow).TotalSeconds
+      if($delta -gt 50 -or $delta -lt -30){$row.ClockHint="Проверьте часы ПК и №14 (разница около $([math]::Round([math]::Abs($delta))) с). Затем повторите запрос."}
+     }catch{}
+    }
     $online++;$row.Version=$v.version;$row.Free=SizeText $v.controlFree
+    $row.Volumes=@(foreach($d in $v.controlVolumes){
+     if($d.total -gt 0){
+      $used=[math]::Round(100*(1-$d.free/$d.total))
+      [pscustomobject]@{Label="$($d.drive)  $(SizeText $d.free) из $(SizeText $d.total) своб.";BarWidth=[double](2.23*$used);Tint=[Windows.Media.Brush]$(if($used -ge 90){'#FF856C'}else{'#68AFDA'})}
+     }
+    })
+    if(!$row.Volumes.Count){$row.Volumes=@([pscustomobject]@{Label="C:  $($row.Free) свободно";BarWidth=[double]0;Tint=[Windows.Media.Brush]'Gray'})}
     if($v.uwfKnown){$row.Uwf=if($v.uwfNow){'Вкл'}else{'Выкл'}}
     $row.Link='Нет данных'
     if(!$v.controlReady){$row.Link='Обновить'}
@@ -93,6 +107,7 @@ try{
         }catch{$row.Message="Не сохранено: $_"}
        }
        $row.Data=$res
+       if($row.Mode -eq 'scan'){$row.Inventory=@($res.games);$row.HasScan=[bool]$res.libraryScan;Update-GameCards}
        if($row.Mode -eq 'clean'){$row.Message+=" • $(SizeText $res.removed)"}
       }
       Save-ControlEvent $name $row.Mode $row.Message
@@ -138,7 +153,7 @@ try{
   if($mode -in 'settings','apply','rollback'){$choice=$g}
   if($undo){$choice="undo$g"}
   if($mode -eq 'collect'){
-   $choice=(@((View PickGames).Children|Where-Object IsChecked|ForEach-Object Content) -join ',')
+   $choice=$aliases[$script:activeGame]
    if($special -eq 'HUD'){$choice='HUD'}
    if(!$choice){throw 'Выберите игры для сбора'}
    $g=$choice
@@ -165,9 +180,9 @@ try{
    elseif($mode -in 'rollback','collect' -and $row.Version -lt '2026.12.20-1'){$reason='Обновите лаунчер до 2026.12.20-1'}
    elseif($row.WaitId){$reason='Операция ещё не завершена'}
    elseif($write -and $row.Uwf -ne 'Выкл'){$reason='Проверьте UWF'}
-   elseif($write -and (!$row.Data.preview -or (Get-Date) -gt $row.Time.AddMinutes(10))){$reason='Нужен новый анализ'}
+   elseif($write -and (!$row.Data.preview -or (Get-Date) -gt $row.Time.AddMinutes(10))){$reason=if($mode -eq 'clean'){'Повторите анализ дисков'}elseif($undo){'Проверьте последнюю копию'}elseif($g -eq 'CARFFB'){'Проверьте машины'}elseif($g -eq 'HUD'){'Сравните HUD'}else{'Выберите файл и сравните настройки'}}
    elseif($mode -eq 'clean' -and (!$row.Data.sizes -or !$row.Bytes)){$reason='Нет выбранных данных'}
-   elseif($mode -eq 'apply' -and (($undo -and $row.Mode -ne 'rollback') -or (!$undo -and $row.Mode -ne 'settings') -or $row.Game -ne $g -or !$row.Data.changes)){$reason='Сначала проверьте изменения'}
+   elseif($mode -eq 'apply' -and (($undo -and $row.Mode -ne 'rollback') -or (!$undo -and $row.Mode -ne 'settings') -or $row.Game -ne $g -or !$row.Data.changes)){$reason='Сначала сравните настройки выбранного раздела'}
    if($reason){if(!$row.WaitId){$row.Message=$reason};continue}
    $eligible+=$row
    $items+="$($row.PC)   $(if($mode -eq 'clean'){$row.Amount}elseif($mode -eq 'apply'){$row.Message})"
@@ -203,12 +218,12 @@ try{
  }
  function Show-Details{
   $row=(View Fleet).SelectedItem
-  if(!$row){throw 'Выберите строку кокпита'}
-  $text=@($row.Message)
+  if(!$row){throw 'Нажмите на карточку ПК'}
+  $text=@($row.Message)+@($row.Volumes|ForEach-Object {$_.Label})
   if($row.Data.sizes){
    foreach($k in $labels.Keys){$text+="$($labels[$k])     $(SizeText $row.Data.sizes.$k)"}
-   $text+='';$text+='Steam • 20 крупнейших папок'
-   foreach($game in $row.Data.games){$text+="$($game.name)     $(SizeText $game.bytes)"}
+   $text+='';$text+='Steam • игры по разделам'
+   foreach($game in $row.Data.games){$text+="$($game.drive)  $($game.name)     $(SizeText $game.bytes)"}
   }
   $text+=@($row.Data.changes)
   [void][Windows.MessageBox]::Show($win,($text -join "`n"),$row.PC)
@@ -228,7 +243,7 @@ try{
   }catch{Notice $_.Exception.Message}
  })
  $win.Add_Closed({$timer.Stop();if($script:job){$script:job.ps.Stop();$script:job.ps.Dispose()}})
- Notice 'Анализ → выбор категорий → очистка. Для записи отключите UWF. Предпросмотр действует 10 минут.'
+ Notice 'Для просмотра сведений нажмите на карточку и выберите «Подробности».'
  if($Check){Recount;$win.Content.Measure([Windows.Size]::new(1150,810));return}
  $timer.Start();[void]$win.ShowDialog()
 }catch{if($Check){throw};[void][Windows.MessageBox]::Show($_.Exception.Message,'SIMRACE Control')}
