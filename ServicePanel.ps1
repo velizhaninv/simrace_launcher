@@ -82,12 +82,14 @@ function Select-Section($section){
  $title='Кокпиты'
  $help='Отметьте ПК на карточках. Полосы показывают занятое место. Для записи завершите сеанс и отключите UWF.'
  if($section -eq 'ProfileMode'){$section='assetto-corsa'}
- $script:activeGame=if($section -in 'HudTab','TrackTab','ServerTab','CarTab'){'assetto-corsa'}elseif($script:catalog.Contains($section)){$section}else{''}
+ $script:activeGame=if($section -in 'GraphicsTab','HudTab','TrackTab','ServerTab','CarTab'){'assetto-corsa'}elseif($script:catalog.Contains($section)){$section}else{''}
  $code=$aliases[$script:activeGame]
  if($script:activeGame){
   $title=$script:gameButtons[$script:activeGame].Content
   if($code -eq 'AC'){$visible+='AcModes'}
-  if($section -eq 'HudTab'){
+  if($section -eq 'GraphicsTab'){
+   $visible+='GraphicsTools';$help='Видео и 6 профилей CSP с №14. Моды и ReShade должны совпадать. Разрешение, частота и управление сохраняются.'
+  }elseif($section -eq 'HudTab'){
    $visible+='HudTools';$help='Сохраните HUD с №14 или используйте готовый файл. Отметьте получателей и сравните расположение виджетов.'
   }elseif($section -eq 'TrackTab'){
    $visible+='TrackTools'
@@ -117,10 +119,10 @@ function Select-Section($section){
   $help='Выберите ПК и игру или раздел AC. На каждом ПК восстановятся его настройки из последней копии перед применением. Сначала проверьте список изменений.'
   (View Game).SelectedIndex=0
  }
- foreach($n in 'MozaTools','Capture','Transfer','Game','Settings','Apply','AcModes','HudTools','TrackTools','ServerTools','CarTools','Storage','Clean','Choices','Rollback','Undo'){
+ foreach($n in 'MozaTools','Capture','Transfer','Game','Settings','Apply','AcModes','GraphicsTools','HudTools','TrackTools','ServerTools','CarTools','Storage','Clean','Choices','Rollback','Undo'){
   (View $n).Visibility=if($visible -contains $n){'Visible'}else{'Collapsed'}
  }
- foreach($n in 'OverviewTab','MozaTab','DiskTab','UndoTab','HudTab','TrackTab','ServerTab','CarTab','ProfileMode'){
+ foreach($n in 'OverviewTab','MozaTab','DiskTab','UndoTab','GraphicsTab','HudTab','TrackTab','ServerTab','CarTab','ProfileMode'){
   (View $n).Foreground=if($n -eq $section -or ($n -eq 'ProfileMode' -and $section -eq 'assetto-corsa')){'#FFBA4A'}else{'White'}
  }
  foreach($id in $script:gameButtons.Keys){$script:gameButtons[$id].Foreground=if($id -eq $script:activeGame){'#FFBA4A'}else{'White'}}
@@ -132,7 +134,7 @@ function Select-Section($section){
 foreach($button in @((View Menu).Children)+@((View GamesMenu).Children)){
  if($button -is [Windows.Controls.Button]){$button.Margin='0,0,0,3';$button.Padding='12,6'}
 }
-foreach($n in 'OverviewTab','MozaTab','DiskTab','UndoTab','ProfileMode','HudTab','TrackTab','ServerTab','CarTab'){(View $n).Add_Click({Select-Section $this.Name})}
+foreach($n in 'OverviewTab','MozaTab','DiskTab','UndoTab','ProfileMode','GraphicsTab','HudTab','TrackTab','ServerTab','CarTab'){(View $n).Add_Click({Select-Section $this.Name})}
 (View Source).ItemsSource=$rows.PC
 (View Source).SelectedItem='SIMRACE-14'
 (View Library).Add_Click({try{[void][IO.Directory]::CreateDirectory($script:library);Invoke-Item -LiteralPath $script:library}catch{Notice $_.Exception.Message}})

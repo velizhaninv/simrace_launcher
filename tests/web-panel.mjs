@@ -7,6 +7,7 @@ fs.mkdirSync(output,{recursive:true});
 const html=fs.readFileSync(new URL('WebPanel.html',root),'utf8');
 const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const cases=[];
+check('cockpits-no-system-tab',false,/<a\b[^>]*href=["']\/system["']/i.test(html));
 function check(id,expected,actual,detail='') {const pass=expected===actual;cases.push({id,pass,expected,actual,detail}); console.log(`${pass?'PASS':'FAIL'} ${id}: ${detail||String(actual)}`);}
 const tick=async()=>{for(let i=0;i<5;i++)await new Promise(r=>setImmediate(r));};
 async function fixture(){

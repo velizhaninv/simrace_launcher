@@ -3,9 +3,16 @@ $ErrorActionPreference='Stop'
 function Assert($test,$reason){if(!$test){throw $reason}}
 $root=Split-Path $PSScriptRoot -Parent
 . "$root\Control.ps1" -Check
+foreach($key in 'gameRunning','startingSession','launchingGame','pendingLaunchId','busy','pending'){
+ $sample=@{session=@{active=$false};state='idle'}
+ $sample[$key]=$true
+ Assert (Get-ControlBusyLabel $sample) "False idle: $key"
+}
+Assert (Get-ControlBusyLabel @{state='updating'}) 'False idle during update'
+Assert (!(Get-ControlBusyLabel @{session=@{active=$false};state='idle'})) 'Idle PC marked busy'
 Assert ($rows.Count -eq $club.computers) 'Missing rows'
 Assert ($null -ne $rows[0].PSObject.Properties['ClockHint']) 'Missing clock hint'
-foreach($section in 'assetto-corsa','acc','ets2','ams2','HudTab','CarTab','DiskTab','UndoTab','OverviewTab'){
+foreach($section in 'assetto-corsa','acc','ets2','ams2','GraphicsTab','HudTab','CarTab','DiskTab','UndoTab','OverviewTab'){
  Select-Section $section
  $win.Content.Measure([Windows.Size]::new(1080,720))
  $win.Content.Arrange([Windows.Rect]::new(0,0,1080,720))

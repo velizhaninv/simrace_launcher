@@ -109,6 +109,10 @@ function Invoke-ControlWork($r,$store){
     Commit-Changes $store.plan
     return @{message="Обновлено названий серверов: $($store.plan.Count)"}
    }
+   if($store.game -eq 'Graphics' -and $store.kind -eq 'settings'){
+    $current=@(Plan-Graphics $store.packet (Find-AcInstallation).GameRoot)
+    if(($current.After -join ',') -cne ($store.plan.After -join ',')){throw 'Настройки изменились. Сравните заново'}
+   }
    Commit-Changes $store.plan
    return @{message="Применено файлов: $($store.plan.Count)"}
   }
@@ -164,7 +168,7 @@ function Invoke-ControlWork($r,$store){
   if(![IO.Directory]::Exists($vault)){throw 'Копий пока нет'}
   Assert-AcPlainPath $vault
   $copy=Get-ChildItem -LiteralPath $vault -Directory | Where-Object {
-   $_.Name -cmatch '^\d{8}-\d{9}_(AC|ACC|ETS|HUD|CARFFB|Server)_[a-f0-9]{6}$' -and $_.Name.Split('_')[1] -ceq $r.choice -and [IO.File]::Exists((Join-Path $_.FullName 'index.sim'))
+   $_.Name -cmatch '^\d{8}-\d{9}_(AC|ACC|ETS|HUD|CARFFB|Graphics|Server)_[a-f0-9]{6}$' -and $_.Name.Split('_')[1] -ceq $r.choice -and [IO.File]::Exists((Join-Path $_.FullName 'index.sim'))
   }|Sort-Object Name -Descending|Select-Object -First 1
   if(!$copy){throw 'Нет отдельной копии этой игры'}
   Assert-AcPlainPath $copy.FullName
@@ -183,6 +187,13 @@ function Invoke-ControlWork($r,$store){
   $store.plan=@(Plan-ClubServers $ac.PresetsRoot ($r.choice -ceq 'ServerAdd'))
   $result.changes=@($store.plan|ForEach-Object {$_.Label})
   $result.message=if($store.plan.Count){"ПК №$(Get-AcComputerNumber) • переименовать $($store.plan.Count). См. «Подробности»"}else{'Нет названий для изменения'}
+ }elseif($r.mode -eq 'settings' -and $r.choice -ceq 'Graphics'){
+  . "$PSScriptRoot\ServiceEngine.ps1"
+  Assert-Quiet Graphics $false
+  $store.game='Graphics';$store.packet=$r.payload
+  $store.plan=@(Plan-Graphics $r.payload (Find-AcInstallation).GameRoot)
+  $result.changes=@($store.plan|ForEach-Object {$_.Label})
+  $result.message="Графика • различий в файлах: $($store.plan.Count)"
  }elseif($r.mode -eq 'settings' -and $r.choice -ceq 'MOZA'){
   . "$PSScriptRoot\Moza.ps1"
   $root=Get-MozaDestination

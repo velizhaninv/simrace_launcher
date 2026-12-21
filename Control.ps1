@@ -16,6 +16,13 @@ try{
  . "$PSScriptRoot\Maintenance.ps1"
  $win=[Windows.Markup.XamlReader]::Parse([IO.File]::ReadAllText("$PSScriptRoot\Control.xaml"))
  function View($name){$win.FindName($name)}
+ function Get-ControlBusyLabel($v){
+  if($v.session.game){return $v.session.game}
+  if($v.session.active -or $v.gameRunning){return 'Занят'}
+  if($v.startingSession -or $v.launchingGame -or $v.pendingLaunchId){return 'Запуск'}
+  if($v.state -eq 'updating'){return 'Обновление'}
+  if($v.busy -or $v.pending -or ($v.state -and $v.state -ne 'idle')){return 'Занят'}
+ }
  function Notice($text){(View Status).Text=$text}
  function SizeText($n){if($null -eq $n){return '—'};if($n -lt 1GB){return ('{0:N0} МБ' -f ($n/1MB))};'{0:N1} ГБ' -f ($n/1GB)}
  $labels=[ordered]@{gpu='NVIDIA';dx='DirectX';ets='Кэш ETS2';steam='Кэш Steam';temp='Temp > 24 ч';bin='Корзина C:';ac='Реплеи AC';acc='ACC';lmu='LMU'}
@@ -50,7 +57,7 @@ try{
   $address=if(Test-Path 'Z:\'){'Z:\SIMRACE\fleet-addresses.json'}else{"$env:ProgramData\SIMRACE\fleet-addresses.json"}
   [void]$p.AddScript($script:QueryScript).AddArgument(@($targets)).AddArgument(47615).AddArgument('{"action":"status"}').AddArgument('').AddArgument($lines).AddArgument($address).AddArgument("$PSScriptRoot\cockpit-networks.json").AddArgument($club.adminComputer).AddArgument($rows.Count)
   $script:job=@{ps=$p;handle=$p.BeginInvoke();sent=$lines}
-  foreach($key in 'Refresh','Scan','Clean','Apply','Settings','Collect','Rollback','Undo','MozaDiff','MozaApply','HudSave','HudDiff','HudApply','CarDiff','CarApply','ServerDiff','ServerApply'){(View $key).IsEnabled=$false}
+  foreach($key in 'Refresh','Scan','Clean','Apply','Settings','Collect','Rollback','Undo','GraphicsDiff','GraphicsApply','MozaDiff','MozaApply','HudSave','HudDiff','HudApply','CarDiff','CarApply','ServerDiff','ServerApply'){(View $key).IsEnabled=$false}
  }
  function Finish-ClubQuery{
   $j=$script:job
@@ -92,8 +99,9 @@ try{
     if(!$row.Volumes.Count){$row.Volumes=@([pscustomobject]@{Label="C:  $($row.Free) свободно";BarWidth=[double]0;Tint=[Windows.Media.Brush]'Gray'})}
     if($v.uwfKnown){$row.Uwf=if($v.uwfNow){'Вкл'}else{'Выкл'}}
     $row.Link='Нет данных'
-    if(!$v.controlReady){$row.Link='Обновить'}
-    elseif($v.session.active -or $v.session.game){$row.Link=if($v.session.game){$v.session.game}else{'Занят'};$row.Color='#FFBC57'}
+    $busyLabel=Get-ControlBusyLabel $v
+    if($busyLabel){$row.Link=$busyLabel;$row.Color='#FFBC57'}
+    elseif(!$v.controlReady){$row.Link='Обновить'}
     elseif($v.session.active -eq $false){$row.Ready=$true;$row.Link='Свободен';$row.Color='#66D4A0';$row.Last=Get-Date}
     $res=$v.controlResult
     if($row.WaitId -and $res.id -ceq $row.WaitId){
@@ -119,7 +127,7 @@ try{
    Recount
   }finally{
    $j.ps.Dispose();$script:job=$null
-   foreach($key in 'Refresh','Scan','Clean','Apply','Settings','Collect','Rollback','Undo','MozaDiff','MozaApply','HudSave','HudDiff','HudApply','CarDiff','CarApply','ServerDiff','ServerApply'){(View $key).IsEnabled=$true}
+   foreach($key in 'Refresh','Scan','Clean','Apply','Settings','Collect','Rollback','Undo','GraphicsDiff','GraphicsApply','MozaDiff','MozaApply','HudSave','HudDiff','HudApply','CarDiff','CarApply','ServerDiff','ServerApply'){(View $key).IsEnabled=$true}
    $script:next=(Get-Date).AddSeconds($(if($j.sent.Count -or @($rows|Where-Object WaitId).Count){2}else{15}))
   }
  }
@@ -132,6 +140,11 @@ try{
    'hudapply' {'HUD'}
    'cardiff' {'CARFFB'}
    'carapply' {'CARFFB'}
+  }
+  if($mode -in 'graphicsdiff','graphicsapply'){
+   $special='Graphics'
+   $targets=@($targets|Where-Object PC -ne 'SIMRACE-14')
+   $mode=if($mode -eq 'graphicsdiff'){'settings'}else{'apply'}
   }
   if($mode -in 'mozadiff','mozaapply'){
    . "$PSScriptRoot\Moza.ps1"
@@ -171,7 +184,13 @@ try{
    if(!$choice){throw 'Выберите игры для сбора'}
    $g=$choice
   }
-  if($mode -eq 'settings' -and $g -eq 'MOZA'){$payload=$mozaPacket}
+  if($mode -eq 'settings' -and $g -eq 'Graphics'){
+   $payload=& {
+    . "$PSScriptRoot\ServiceEngine.ps1"
+    Get-GraphicsPacket (Find-AcInstallation).GameRoot
+   }
+  }
+  elseif($mode -eq 'settings' -and $g -eq 'MOZA'){$payload=$mozaPacket}
   elseif($mode -eq 'settings' -and $g -notin 'CARFFB','Server','ServerAdd'){
    $dialog=[Microsoft.Win32.OpenFileDialog]::new();$dialog.Filter='Эталон SIMRACE|*.sim'
    if($g -eq 'HUD'){$dialog.Filter='HUD Assetto Corsa|AC-HUD*.sim|Эталоны|*.sim'}
@@ -192,6 +211,7 @@ try{
    if(!$row.Ready -or (Get-Date) -gt $row.Last.AddSeconds(60)){$reason='Занят или нужны свежие данные'}
    elseif($g -in 'Server','ServerAdd' -and (!$row.Version -or $row.Version -lt '2026.12.21-1')){$reason='Обновите лаунчер до 2026.12.21-1'}
    elseif($g -in 'Server','ServerAdd' -and $write -and !$undo -and ($row.Game -ne $g -or $row.Mode -ne 'settings')){$reason='Повторите проверку названий'}
+   elseif($g -eq 'Graphics' -and $row.Version -lt '2026.12.22-3'){$reason='Обновите лаунчер для графики'}
    elseif($g -eq 'MOZA' -and $row.Version -lt '2026.12.21-1'){$reason='Обновите лаунчер до 2026.12.21-1'}
    elseif($g -eq 'MOZA' -and $write -and $row.MozaPacket -cne $mozaPacket){$reason='Сравните выбранные профили MOZA'}
    elseif($g -in 'HUD','CARFFB' -and $row.Version -lt '2026.12.20-2'){$reason='Обновите лаунчер до 2026.12.20-2'}
@@ -241,7 +261,7 @@ try{
   if($script:trackJob){throw 'Дождитесь окончания установки'}
   $targets=@(foreach($row in $rows){
    if(!$row.Mark -or $row.PC -eq 'SIMRACE-14'){continue}
-   if(!$row.Ready -or !$row.TrackIP -or $row.WaitId){$row.Message='Нужен свободный ПК в локальной сети';continue}
+   if(!$row.Ready -or !$row.TrackIP -or $row.WaitId -or (Get-Date) -gt $row.Last.AddSeconds(60)){$row.Message='Нужен свободный ПК и свежие данные. Обновите список';continue}
    if($row.Version -lt '2026.12.22-1'){$row.Message='Обновите агент';continue}
    if(!$check -and $row.Uwf -ne 'Выкл'){$row.Message='Сначала отключите UWF';continue}
    [pscustomobject]@{pc=$row.PC;ip=$row.TrackIP}
@@ -304,7 +324,7 @@ try{
  (View None).Add_Click({foreach($r in $rows){$r.Mark=$false};Recount})
  (View Refresh).Add_Click({try{Start-ClubQuery @{}}catch{Notice $_.Exception.Message}})
  (View Details).Add_Click({try{Show-Details}catch{Notice $_.Exception.Message}})
- foreach($btn in 'Scan','Clean','Settings','Apply','Collect','Rollback','Undo','MozaDiff','MozaApply','HudSave','HudDiff','HudApply','CarDiff','CarApply','ServerDiff','ServerApply'){(View $btn).Add_Click({try{Send-Work $this.Name.ToLowerInvariant()}catch{Notice $_.Exception.Message}})}
+ foreach($btn in 'Scan','Clean','Settings','Apply','Collect','Rollback','Undo','GraphicsDiff','GraphicsApply','MozaDiff','MozaApply','HudSave','HudDiff','HudApply','CarDiff','CarApply','ServerDiff','ServerApply'){(View $btn).Add_Click({try{Send-Work $this.Name.ToLowerInvariant()}catch{Notice $_.Exception.Message}})}
  $timer=[Windows.Threading.DispatcherTimer]::new();$timer.Interval=[TimeSpan]::FromMilliseconds(400)
  $timer.Add_Tick({
   try{

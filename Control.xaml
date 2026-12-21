@@ -36,7 +36,8 @@
     <StackPanel>
      <TextBlock Name="Help" Foreground="#CCD1D9" TextWrapping="Wrap" Margin="8,2,0,8"/>
      <StackPanel>
-      <WrapPanel Name="AcModes" Margin="0,0,0,10"><Button Name="ProfileMode" Content="Настройки игры"/><Button Name="HudTab" Content="HUD"/><Button Name="TrackTab" Content="Трассы"/><Button Name="ServerTab" Content="Серверы"/><Button Name="CarTab" Content="FFB машин"/></WrapPanel>
+      <WrapPanel Name="AcModes" Margin="0,0,0,10"><Button Name="ProfileMode" Content="Настройки игры"/><Button Name="GraphicsTab" Content="Графика"/><Button Name="HudTab" Content="HUD"/><Button Name="TrackTab" Content="Трассы"/><Button Name="ServerTab" Content="Серверы"/><Button Name="CarTab" Content="FFB машин"/></WrapPanel>
+      <WrapPanel Name="GraphicsTools"><Button Name="GraphicsDiff" Content="1. Сравнить с №14"/><Button Name="GraphicsApply" Content="2. Применить графику"/></WrapPanel>
       <WrapPanel Name="HudTools"><Button Name="HudSave" Content="1. Собрать HUD с №14"/>
        <Button Name="HudDiff" Content="2. Сравнить HUD…"/>
        <Button Name="HudApply" Foreground="#FFBA4A" Content="3. Применить HUD"/>
@@ -78,7 +79,7 @@
       <Button Name="Scan" Content="Анализ дисков"/><Button Name="Clean" Content="Очистить" Foreground="#FFBA4A"/>
      </WrapPanel>
      <WrapPanel Name="Transfer" Margin="0,8,0,0">
-      <ComboBox Name="Game" Width="110" Margin="8,0,0,0" FontSize="16" SelectedIndex="0" VerticalContentAlignment="Center"><ComboBoxItem>AC</ComboBoxItem><ComboBoxItem>ACC</ComboBoxItem><ComboBoxItem>ETS</ComboBoxItem><ComboBoxItem Name="UndoHud" Tag="HUD">HUD</ComboBoxItem><ComboBoxItem Tag="Server">Серверы</ComboBoxItem><ComboBoxItem Name="UndoCar" Tag="CARFFB">FFB</ComboBoxItem></ComboBox>
+      <ComboBox Name="Game" Width="110" Margin="8,0,0,0" FontSize="16" SelectedIndex="0" VerticalContentAlignment="Center"><ComboBoxItem>AC</ComboBoxItem><ComboBoxItem>ACC</ComboBoxItem><ComboBoxItem>ETS</ComboBoxItem><ComboBoxItem Name="UndoHud" Tag="HUD">HUD</ComboBoxItem><ComboBoxItem Tag="Graphics">Графика</ComboBoxItem><ComboBoxItem Tag="Server">Серверы</ComboBoxItem><ComboBoxItem Name="UndoCar" Tag="CARFFB">FFB</ComboBoxItem></ComboBox>
       <Button Name="Settings" Content="1. Выбрать файл и сравнить…"/><Button Name="Apply" Content="2. Применить эталон"/>
       <Button Name="Rollback" Content="Проверить последнюю копию"/><Button Name="Undo" Content="Восстановить"/>
      </WrapPanel>
