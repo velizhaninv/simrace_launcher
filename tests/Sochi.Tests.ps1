@@ -8,13 +8,17 @@ function Assert-SochiIdle {}
 $testRoot=Join-Path ([IO.Path]::GetTempPath()) ('sr-track-'+[guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($testRoot)
 try{
+ $candidate=Join-Path $testRoot 'Second Library\steamapps\common\assettocorsa'
+ [void][IO.Directory]::CreateDirectory("$candidate\content\tracks")
+ [IO.File]::WriteAllText("$candidate\acs.exe",'fixture')
+ if((Resolve-TrackLibrary @($candidate,$candidate,"$testRoot\missing")) -ne "$candidate\content\tracks"){throw 'Steam library selection'}
  $data=[Text.Encoding]::UTF8.GetBytes('track fixture')
  $hash=[BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($data)).Replace('-','')
  $fixture=@([pscustomobject]@{name='ui\ui_track.json';size=$data.Length;sha256=$hash})
  $bad=[byte[]]$data.Clone();$bad[0]=0
  $failed=$false
  try{Install-SochiStream $testRoot $fixture ([IO.MemoryStream]::new($bad))}catch{$failed=$true}
- if(!$failed -or @(Get-ChildItem -LiteralPath $testRoot -Force).Count){throw 'Bad transfer'}
+ if(!$failed -or @(Get-ChildItem -LiteralPath $testRoot -Force -Filter '.sr-sochi-*').Count){throw 'Bad transfer'}
  Install-SochiStream $testRoot $fixture ([IO.MemoryStream]::new($data))
  if(!(Test-SochiInstall $testRoot $fixture)){throw 'Missing track'}
  $failed=$false

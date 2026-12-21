@@ -1,6 +1,43 @@
 ﻿# One built-in track, ordered bytes only. Paths and digests come from the installed package.
+function Resolve-TrackLibrary($candidates){
+  $matchesFound=@($(foreach($dir in $candidates){
+  if(!$dir -or $dir -notmatch '^[A-Za-z]:\\' -or $dir -match '(?:^|\\)\.\.(?:\\|$)'){continue}
+  $game=[IO.Path]::GetFullPath($dir).TrimEnd('\')
+  if([IO.Path]::GetFileName($game) -ine 'assettocorsa'){continue}
+  if(![IO.File]::Exists("$game\acs.exe") -or ![IO.Directory]::Exists("$game\content\tracks")){continue}
+  "$game\content\tracks"
+ })|Sort-Object -Unique)
+ if(!$matchesFound.Count){throw 'Assetto Corsa не найдена в библиотеках Steam'}
+ if($matchesFound.Count -gt 1){throw 'Найдено несколько установок Assetto Corsa'}
+ Assert-SochiDirectory $matchesFound[0]
+ $matchesFound[0]
+}
 function Get-SochiRoot {
- Join-Path ${env:ProgramFiles(x86)} 'Steam\steamapps\common\assettocorsa\content\tracks'
+ $roots=@()
+ $steam=@()
+ $drives=@([IO.DriveInfo]::GetDrives()|Where-Object {$_.DriveType -eq 'Fixed' -and $_.IsReady}|ForEach-Object {$_.Name.Substring(0,2)})
+ foreach($letter in $drives){
+  $steam+="$letter\SteamLibrary","$letter\Steam","$letter\Program Files (x86)\Steam","$letter\Program Files\Steam","$letter\Games\Steam","$letter\Games\SteamLibrary",$letter
+  $roots+="$letter\assettocorsa","$letter\Games\assettocorsa"
+ }
+ foreach($key in 'HKLM:\SOFTWARE','HKLM:\SOFTWARE\WOW6432Node'){
+  $ac=(Get-ItemProperty -LiteralPath "$key\Microsoft\Windows\CurrentVersion\Uninstall\Steam App 244210" -ErrorAction SilentlyContinue).InstallLocation
+  if($ac){$roots+=$ac.Replace('/','\')}
+  $install=(Get-ItemProperty -LiteralPath "$key\Valve\Steam" -ErrorAction SilentlyContinue).InstallPath
+  if($install){$steam+=$install.Replace('/','\')}
+ }
+ $libraries=@($steam)
+ foreach($path in $steam|Sort-Object -Unique){
+  if($path -notmatch '^[A-Za-z]:' -or $path.Substring(0,2) -notin $drives){continue}
+  $vdf="$path\steamapps\libraryfolders.vdf"
+  if(![IO.File]::Exists($vdf)){continue}
+  foreach($line in [IO.File]::ReadLines($vdf)){
+   if($line -match '^\s*"path"\s+"([^"]+)"'){$libraries+=$Matches[1].Replace('\\','\').Replace('/','\')}
+  }
+ }
+ foreach($lib in $libraries|Sort-Object -Unique){$roots+="$lib\steamapps\common\assettocorsa"}
+ $local=@($roots|Where-Object {$_ -match '^[A-Za-z]:\\' -and $_.Substring(0,2) -in $drives})
+ Resolve-TrackLibrary $local
 }
 function Get-SochiManifest {
  $list=(Get-Content -LiteralPath "$PSScriptRoot\Sochi.files.json" -Raw -Encoding UTF8|ConvertFrom-Json)
