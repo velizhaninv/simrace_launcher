@@ -57,7 +57,7 @@ function Resolve-Game($game,$profilePath=$script:etsPath){
  }
 }
 function Assert-Quiet($selection,[bool]$writing){
- $names=@{AC='acs,acs_x86,AssettoCorsa,Content Manager,ContentManager,CM';ACC='AC2-Win64-Shipping,acc';ETS='eurotrucks2';Server='acServer,acServerWrapper,Content Manager,ContentManager,CM'}
+ $names=@{AC='acs,acs_x86,AssettoCorsa,Content Manager,ContentManager,CM';ACC='AC2-Win64-Shipping,acc';ETS='eurotrucks2';Server='acServer,acServer1,acServerWrapper,AssettoServer,Content Manager,Content Manager Safe,ContentManager,CM'}
  foreach($g in $selection){
   if($g -in 'HUD','CARFFB'){$g='AC'}
   $running=@(Get-Process -Name ($names[$g].Split(',')) -ErrorAction SilentlyContinue)
@@ -133,6 +133,28 @@ function Plan-Games($selection){
     New-Change $g $id $f.Doc $bytes "$g   $([IO.Path]::GetFileName($f.Doc.Path))   •   изменений $($updates.Count)"
    }
   }
+ }
+}
+function Plan-ClubServers($dir,[bool]$append){
+ $number=Get-AcComputerNumber
+ if(!$number -or [int]$number -notin (1..14)){throw 'Не определён номер кокпита 1–14'}
+ $presets=@(Get-AcPresets $dir)
+ if(!$presets.Count){throw 'Пресеты серверов AC не найдены'}
+ $names=@{}
+ $selected=@(foreach($preset in $presets){
+  if($preset.Error){throw "$($preset.Id) • $($preset.Error)"}
+  $name=$preset.Name.TrimEnd()
+  $target=$name
+  if($name -match '\s+([0-9]+)$'){
+   if($Matches[1] -match '^(?:0?[1-9]|1[0-4])$'){$target=Get-AcNumberedName $name $number}
+  }elseif($append){$target=Get-AcNumberedName $name $number $true}
+  if($names.ContainsKey($target) -and $names[$target] -ne $name){throw "Два пресета получат имя «$target». Проверьте их в Content Manager."}
+  $names[$target]=$name
+  if($target -cne $name){$preset}
+ })
+ if(!$selected.Count){return}
+ foreach($row in New-AcRenamePlan $selected $number $append){
+  New-Change Server $row.Preset.Id $row.Document $row.NewBytes "$($row.Before) → $($row.After)"
  }
 }
 function Plan-Servers($dir){

@@ -91,7 +91,24 @@ function Invoke-ControlWork($r,$store){
    return @{message="Удалено $($out[0]), пропущено $($out[2])";removed=$out[1]}
   }
   if($r.mode -eq 'apply' -and (($store.kind -eq 'settings' -and $r.choice -ceq $store.game) -or ($store.kind -eq 'rollback' -and $r.choice -ceq ("undo"+$store.game)))){
+   if($store.game -ceq 'MOZA'){
+    . "$PSScriptRoot\Moza.ps1"
+    $root=Get-MozaDestination
+    $plan=@(Get-MozaPlan $root $store.packet)
+    if(($plan|ConvertTo-Json -Compress) -cne ($store.plan|ConvertTo-Json -Compress)){throw 'Профили изменились. Сравните заново'}
+    Write-MozaPlan $root $plan
+    return @{message="Скопировано профилей: $($plan.Count). Перезапустите Pit House."}
+   }
    . "$PSScriptRoot\ServiceEngine.ps1"
+   if($store.game -in 'Server','ServerAdd'){
+    $ac=Find-AcInstallation
+    Assert-AcCmClosed $ac.CmPath
+    foreach($change in $store.plan){
+     if(!$ac.PresetsRoot -or [IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName($change.Doc.Path)) -ine $ac.PresetsRoot.TrimEnd('\') -or [IO.Path]::GetFileName($change.Doc.Path) -ine 'server_cfg.ini'){throw 'Изменилась папка пресетов AC'}
+    }
+    Commit-Changes $store.plan
+    return @{message="Обновлено названий серверов: $($store.plan.Count)"}
+   }
    Commit-Changes $store.plan
    return @{message="Применено файлов: $($store.plan.Count)"}
   }
@@ -147,7 +164,7 @@ function Invoke-ControlWork($r,$store){
   if(![IO.Directory]::Exists($vault)){throw 'Копий пока нет'}
   Assert-AcPlainPath $vault
   $copy=Get-ChildItem -LiteralPath $vault -Directory | Where-Object {
-   $_.Name -cmatch '^\d{8}-\d{9}_(AC|ACC|ETS|HUD|CARFFB)_[a-f0-9]{6}$' -and $_.Name.Split('_')[1] -ceq $r.choice -and [IO.File]::Exists((Join-Path $_.FullName 'index.sim'))
+   $_.Name -cmatch '^\d{8}-\d{9}_(AC|ACC|ETS|HUD|CARFFB|Server)_[a-f0-9]{6}$' -and $_.Name.Split('_')[1] -ceq $r.choice -and [IO.File]::Exists((Join-Path $_.FullName 'index.sim'))
   }|Sort-Object Name -Descending|Select-Object -First 1
   if(!$copy){throw 'Нет отдельной копии этой игры'}
   Assert-AcPlainPath $copy.FullName
@@ -157,6 +174,22 @@ function Invoke-ControlWork($r,$store){
   $store.game=$r.choice
   $result.message="Откат $($copy.CreationTime.ToString('dd.MM HH:mm')) • файлов: $($store.plan.Count)"
   $result.changes=@($store.plan|ForEach-Object {$_.Label})
+ }elseif($r.mode -eq 'settings' -and $r.choice -cin 'Server','ServerAdd'){
+  if($r.payload){throw 'Для названий серверов файл не нужен'}
+  . "$PSScriptRoot\ServiceEngine.ps1"
+  $ac=Find-AcInstallation
+  if(!$ac.PresetsRoot){throw 'Не найдена папка пресетов AC'}
+  $store.game=$r.choice
+  $store.plan=@(Plan-ClubServers $ac.PresetsRoot ($r.choice -ceq 'ServerAdd'))
+  $result.changes=@($store.plan|ForEach-Object {$_.Label})
+  $result.message=if($store.plan.Count){"ПК №$(Get-AcComputerNumber) • переименовать $($store.plan.Count). См. «Подробности»"}else{'Нет названий для изменения'}
+ }elseif($r.mode -eq 'settings' -and $r.choice -ceq 'MOZA'){
+  . "$PSScriptRoot\Moza.ps1"
+  $root=Get-MozaDestination
+  $store.game='MOZA';$store.packet=$r.payload
+  $store.plan=@(Get-MozaPlan $root $r.payload)
+  $result.changes=@($store.plan|ForEach-Object {$_.Label})
+  $result.message=if($store.plan.Count){$result.changes -join ' · '}else{'Пресеты уже совпадают'}
  }elseif($r.mode -eq 'settings' -and $r.choice -cin 'HUD','CARFFB'){
   . "$PSScriptRoot\ServiceEngine.ps1"
   $store.game=$r.choice

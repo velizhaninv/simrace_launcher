@@ -24,7 +24,7 @@ try{
   [void](View Choices).Children.Add($box)
  }
  $rows=@(1..[int]$club.computers|ForEach-Object {
-  [pscustomobject]@{PC="SIMRACE-$_";ClockHint='';Mark=$false;Ready=$false;Free='—';Link='Опрос';Color='Silver';Uwf='—';Version='—';Amount='';Message='';Data=$null;WaitId='';Time=[datetime]::MinValue;Mode='';Game='';Bytes=0L;Last=[datetime]::MinValue;Info='';Volumes=@();Inventory=@();HasScan=$false;GameInfo=''}
+  [pscustomobject]@{PC="SIMRACE-$_";TrackIP='';MozaPacket='';ClockHint='';Mark=$false;Ready=$false;Free='—';Link='Опрос';Color='Silver';Uwf='—';Version='—';Amount='';Message='';Data=$null;WaitId='';Time=[datetime]::MinValue;Mode='';Game='';Bytes=0L;Last=[datetime]::MinValue;Info='';Volumes=@();Inventory=@();HasScan=$false;GameInfo=''}
  })
  (View Fleet).ItemsSource=$rows
  . "$PSScriptRoot\ServicePanel.ps1"
@@ -50,7 +50,7 @@ try{
   $address=if(Test-Path 'Z:\'){'Z:\SIMRACE\fleet-addresses.json'}else{"$env:ProgramData\SIMRACE\fleet-addresses.json"}
   [void]$p.AddScript($script:QueryScript).AddArgument(@($targets)).AddArgument(47615).AddArgument('{"action":"status"}').AddArgument('').AddArgument($lines).AddArgument($address).AddArgument("$PSScriptRoot\cockpit-networks.json").AddArgument($club.adminComputer).AddArgument($rows.Count)
   $script:job=@{ps=$p;handle=$p.BeginInvoke();sent=$lines}
-  foreach($key in 'Refresh','Scan','Clean','Apply','Settings','Collect','Rollback','Undo','HudSave','HudDiff','HudApply','CarDiff','CarApply'){(View $key).IsEnabled=$false}
+  foreach($key in 'Refresh','Scan','Clean','Apply','Settings','Collect','Rollback','Undo','MozaDiff','MozaApply','HudSave','HudDiff','HudApply','CarDiff','CarApply','ServerDiff','ServerApply'){(View $key).IsEnabled=$false}
  }
  function Finish-ClubQuery{
   $j=$script:job
@@ -81,6 +81,7 @@ try{
       if($delta -gt 50 -or $delta -lt -30){$row.ClockHint="Проверьте часы ПК и №14 (разница около $([math]::Round([math]::Abs($delta))) с). Затем повторите запрос."}
      }catch{}
     }
+    $row.TrackIP=[string](@($v.lanIps|Where-Object {$_ -match '^192\.168\.1\.\d+$'})|Select-Object -First 1)
     $online++;$row.Version=$v.version;$row.Free=SizeText $v.controlFree
     $row.Volumes=@(foreach($d in $v.controlVolumes){
      if($d.total -gt 0){
@@ -118,7 +119,7 @@ try{
    Recount
   }finally{
    $j.ps.Dispose();$script:job=$null
-   foreach($key in 'Refresh','Scan','Clean','Apply','Settings','Collect','Rollback','Undo','HudSave','HudDiff','HudApply','CarDiff','CarApply'){(View $key).IsEnabled=$true}
+   foreach($key in 'Refresh','Scan','Clean','Apply','Settings','Collect','Rollback','Undo','MozaDiff','MozaApply','HudSave','HudDiff','HudApply','CarDiff','CarApply','ServerDiff','ServerApply'){(View $key).IsEnabled=$true}
    $script:next=(Get-Date).AddSeconds($(if($j.sent.Count -or @($rows|Where-Object WaitId).Count){2}else{15}))
   }
  }
@@ -132,6 +133,18 @@ try{
    'cardiff' {'CARFFB'}
    'carapply' {'CARFFB'}
   }
+  if($mode -in 'mozadiff','mozaapply'){
+   . "$PSScriptRoot\Moza.ps1"
+   $special='MOZA'
+   $mozaPacket=Get-MozaPacket (View MozaList).SelectedItems
+   $targets=@($targets|Where-Object PC -ne 'SIMRACE-14')
+   if(!$targets.Count){throw 'Отметьте получателей, кроме источника №14'}
+   $mode=if($mode -eq 'mozadiff'){'settings'}else{'apply'}
+  }
+  if($mode -in 'serverdiff','serverapply'){
+   $special=if((View ServerAppend).IsChecked){'ServerAdd'}else{'Server'}
+   $mode=if($mode -eq 'serverdiff'){'settings'}else{'apply'}
+  }
   if($mode -eq 'hudsave'){$mode='collect'}
   if($mode -in 'huddiff','cardiff'){$mode='settings'}
   if($mode -in 'hudapply','carapply'){$mode='apply'}
@@ -142,8 +155,8 @@ try{
   if(!$targets.Count){throw 'Отметьте кокпиты'}
   $choice='';$payload='';$items=@()
   $write=$mode -in 'apply','clean'
-  $g=(View Game).SelectedItem.Content
-  if((View Game).SelectedItem.Tag){$g=(View Game).SelectedItem.Tag}
+  $g=if($mode -in 'rollback','undo' -or $undo -or ($mode -in 'settings','apply' -and !$special)){(View Game).SelectedItem.Content}else{''}
+  if($g -and (View Game).SelectedItem.Tag){$g=(View Game).SelectedItem.Tag}
   if($special){$g=$special}
   if($mode -eq 'clean'){
    $keys=@(ChosenKeys)
@@ -158,7 +171,8 @@ try{
    if(!$choice){throw 'Выберите игры для сбора'}
    $g=$choice
   }
-  if($mode -eq 'settings' -and $g -ne 'CARFFB'){
+  if($mode -eq 'settings' -and $g -eq 'MOZA'){$payload=$mozaPacket}
+  elseif($mode -eq 'settings' -and $g -notin 'CARFFB','Server','ServerAdd'){
    $dialog=[Microsoft.Win32.OpenFileDialog]::new();$dialog.Filter='Эталон SIMRACE|*.sim'
    if($g -eq 'HUD'){$dialog.Filter='HUD Assetto Corsa|AC-HUD*.sim|Эталоны|*.sim'}
    if(Test-Path -LiteralPath $script:library){$dialog.InitialDirectory=$script:library}
@@ -176,11 +190,15 @@ try{
   foreach($row in $targets){
    $reason=''
    if(!$row.Ready -or (Get-Date) -gt $row.Last.AddSeconds(60)){$reason='Занят или нужны свежие данные'}
+   elseif($g -in 'Server','ServerAdd' -and (!$row.Version -or $row.Version -lt '2026.12.21-1')){$reason='Обновите лаунчер до 2026.12.21-1'}
+   elseif($g -in 'Server','ServerAdd' -and $write -and !$undo -and ($row.Game -ne $g -or $row.Mode -ne 'settings')){$reason='Повторите проверку названий'}
+   elseif($g -eq 'MOZA' -and $row.Version -lt '2026.12.21-1'){$reason='Обновите лаунчер до 2026.12.21-1'}
+   elseif($g -eq 'MOZA' -and $write -and $row.MozaPacket -cne $mozaPacket){$reason='Сравните выбранные профили MOZA'}
    elseif($g -in 'HUD','CARFFB' -and $row.Version -lt '2026.12.20-2'){$reason='Обновите лаунчер до 2026.12.20-2'}
    elseif($mode -in 'rollback','collect' -and $row.Version -lt '2026.12.20-1'){$reason='Обновите лаунчер до 2026.12.20-1'}
    elseif($row.WaitId){$reason='Операция ещё не завершена'}
    elseif($write -and $row.Uwf -ne 'Выкл'){$reason='Проверьте UWF'}
-   elseif($write -and (!$row.Data.preview -or (Get-Date) -gt $row.Time.AddMinutes(10))){$reason=if($mode -eq 'clean'){'Повторите анализ дисков'}elseif($undo){'Проверьте последнюю копию'}elseif($g -eq 'CARFFB'){'Проверьте машины'}elseif($g -eq 'HUD'){'Сравните HUD'}else{'Выберите файл и сравните настройки'}}
+   elseif($write -and (!$row.Data.preview -or (Get-Date) -gt $row.Time.AddMinutes(10))){$reason=if($mode -eq 'clean'){'Повторите анализ дисков'}elseif($undo){'Проверьте последнюю копию'}elseif($g -in 'Server','ServerAdd'){'Проверьте названия'}elseif($g -eq 'CARFFB'){'Проверьте машины'}elseif($g -eq 'HUD'){'Сравните HUD'}else{'Выберите файл и сравните настройки'}}
    elseif($mode -eq 'clean' -and (!$row.Data.sizes -or !$row.Bytes)){$reason='Нет выбранных данных'}
    elseif($mode -eq 'apply' -and (($undo -and $row.Mode -ne 'rollback') -or (!$undo -and $row.Mode -ne 'settings') -or $row.Game -ne $g -or !$row.Data.changes)){$reason='Сначала сравните настройки выбранного раздела'}
    if($reason){if(!$row.WaitId){$row.Message=$reason};continue}
@@ -188,11 +206,13 @@ try{
    $items+="$($row.PC)   $(if($mode -eq 'clean'){$row.Amount}elseif($mode -eq 'apply'){$row.Message})"
   }
   (View Fleet).Items.Refresh()
-  if(!$eligible.Count){throw 'Нет подходящих компьютеров. Проверьте столбец «Результат».'}
+  if(!$eligible.Count){throw 'Нет подходящих компьютеров. Проверьте сообщения на карточках.'}
   if($write){
    $ask=if($mode -eq 'clean'){"Удалить без восстановления? "+(($keys|ForEach-Object {$labels[$_]}) -join ', ')}else{"Применить эталон $g с локальным бэкапом?"}
+   if($g -eq 'MOZA'){$ask='Скопировать профили MOZA без активации? При обновлении будет сохранена резервная копия.'}
    if($g -eq 'HUD'){$ask='Применить только HUD Assetto Corsa? Бинды, звук, графика и FFB останутся на месте.'}
    if($g -eq 'CARFFB'){$ask='Сбросить индивидуальные множители машин AC до 100%? Общий FFB и бинды не изменятся.'}
+   if($g -in 'Server','ServerAdd'){$ask='Переименовать серверы AC по номеру каждого ПК? Исходные настройки сохранятся в резервной копии.'}
    if($undo){$ask="Откатить $g по проверенной копии?"}
    if([Windows.MessageBox]::Show($win,"$ask`n`n$($items -join "`n")",'SIMRACE Control','YesNo','Warning','No') -ne 'Yes'){return}
    if($eligible.PC -contains 'SIMRACE-14' -and [Windows.MessageBox]::Show($win,'Включить также управляющий ПК SIMRACE-14?','SIMRACE Control','YesNo','Warning','No') -ne 'Yes'){$eligible=@($eligible|Where-Object PC -ne 'SIMRACE-14')}
@@ -210,12 +230,57 @@ try{
    }
   }finally{$rsa.Dispose();$cert.Dispose();$public.Dispose()}
   foreach($row in $eligible){
+   $row.MozaPacket=if($g -eq 'MOZA'){$mozaPacket}else{''}
    $row.WaitId=($lines[$row.PC]|ConvertFrom-Json).id;$row.Time=Get-Date;$row.Mode=$mode;$row.Game=$g;$row.Data=$null;$row.Message='Отправка…'
    Save-ControlEvent $row.PC $mode "Запрос • $choice"
   }
   Notice "Отправлено: $($lines.Count). Пропущено: $($targets.Count-$lines.Count). Результат появится в таблице."
   Start-ClubQuery $lines
  }
+ function Start-TrackBatch([bool]$check){
+  if($script:trackJob){throw 'Дождитесь окончания установки'}
+  $targets=@(foreach($row in $rows){
+   if(!$row.Mark -or $row.PC -eq 'SIMRACE-14'){continue}
+   if(!$row.Ready -or !$row.TrackIP -or $row.WaitId){$row.Message='Нужен свободный ПК в локальной сети';continue}
+   if($row.Version -lt '2026.12.22-1'){$row.Message='Обновите агент';continue}
+   if(!$check -and $row.Uwf -ne 'Выкл'){$row.Message='Сначала отключите UWF';continue}
+   [pscustomobject]@{pc=$row.PC;ip=$row.TrackIP}
+  })
+  (View Fleet).Items.Refresh()
+  if(!$targets.Count){throw 'Выберите свободные ПК кроме №14'}
+  if(!$check -and [Windows.MessageBox]::Show($win,"Установить Sochi Drift Challenge 2021 на $($targets.pc -join ', ')?",'Assetto Corsa','YesNo','Question','No') -ne 'Yes'){return}
+  $report=[hashtable]::Synchronized(@{})
+  $p=[powershell]::Create()
+  [void]$p.AddScript({
+   param($file,$targets,$check,$report)
+   . $file
+   foreach($target in $targets){
+    try{
+     $status=Send-Sochi $target.pc $target.ip -CheckOnly:$check
+     $report[$target.pc]=if($status -eq 'installed'){'Сочи • установлена'}else{'Сочи • нет трассы'}
+    }catch{$report[$target.pc]=$_.Exception.Message}
+   }
+  }).AddArgument("$PSScriptRoot\TrackSochi.ps1").AddArgument($targets).AddArgument($check).AddArgument($report)
+  $script:trackJob=@{ps=$p;handle=$p.BeginInvoke();report=$report;targets=$targets}
+  foreach($row in $rows){if($row.PC -in $targets.pc){$row.Message='Сочи • в очереди'}}
+  (View Fleet).Items.Refresh()
+ }
+ function Update-TrackBatch{
+  $batch=$script:trackJob
+  if(!$batch){return}
+  $done=$batch.handle.IsCompleted
+  foreach($row in $rows){
+   if($batch.report.ContainsKey($row.PC)){$row.Message=$batch.report[$row.PC]}
+  }
+  if($done){
+   $script:trackJob=$null
+   try{$null=$batch.ps.EndInvoke($batch.handle);Notice 'Проверяйте результат на карточках ПК.'}finally{$batch.ps.Dispose()}
+   (View Fleet).Items.Refresh()
+  }
+ }
+ (View TrackCheck).Add_Click({try{Start-TrackBatch $true}catch{Notice $_.Exception.Message}})
+ (View TrackCopy).Add_Click({try{Start-TrackBatch $false}catch{Notice $_.Exception.Message}})
+ $win.Add_Closing({param($sender,$eventArgs)if($script:trackJob){$eventArgs.Cancel=$true;Notice 'Дождитесь передачи трассы.'}})
  function Show-Details{
   $row=(View Fleet).SelectedItem
   if(!$row){throw 'Нажмите на карточку ПК'}
@@ -226,17 +291,25 @@ try{
    foreach($game in $row.Data.games){$text+="$($game.drive)  $($game.name)     $(SizeText $game.bytes)"}
   }
   $text+=@($row.Data.changes)
-  [void][Windows.MessageBox]::Show($win,($text -join "`n"),$row.PC)
+  if($row.Game -in 'Server','ServerAdd'){
+   $dialog=[Windows.Window]::new();$dialog.Owner=$win;$dialog.Title="$($row.PC) • Серверы AC"
+   $dialog.Width=[Math]::Min(920,$win.ActualWidth);$dialog.Height=[Math]::Min(600,$win.ActualHeight)
+   $dialog.WindowStartupLocation='CenterOwner'
+   $list=[Windows.Controls.TextBox]::new();$list.IsReadOnly=$true;$list.VerticalScrollBarVisibility='Auto'
+   $list.TextWrapping='Wrap';$list.Background='#191B20';$list.Foreground='White';$list.Padding=16;$list.FontSize=15
+   $list.Text=$text -join "`r`n`r`n";$dialog.Content=$list;[void]$dialog.ShowDialog()
+  }else{[void][Windows.MessageBox]::Show($win,($text -join "`n"),$row.PC)}
  }
  (View All).Add_Click({foreach($r in $rows){$r.Mark=$r.Ready};Recount})
  (View None).Add_Click({foreach($r in $rows){$r.Mark=$false};Recount})
  (View Refresh).Add_Click({try{Start-ClubQuery @{}}catch{Notice $_.Exception.Message}})
  (View Details).Add_Click({try{Show-Details}catch{Notice $_.Exception.Message}})
- foreach($btn in 'Scan','Clean','Settings','Apply','Collect','Rollback','Undo','HudSave','HudDiff','HudApply','CarDiff','CarApply'){(View $btn).Add_Click({try{Send-Work $this.Name.ToLowerInvariant()}catch{Notice $_.Exception.Message}})}
+ foreach($btn in 'Scan','Clean','Settings','Apply','Collect','Rollback','Undo','MozaDiff','MozaApply','HudSave','HudDiff','HudApply','CarDiff','CarApply','ServerDiff','ServerApply'){(View $btn).Add_Click({try{Send-Work $this.Name.ToLowerInvariant()}catch{Notice $_.Exception.Message}})}
  $timer=[Windows.Threading.DispatcherTimer]::new();$timer.Interval=[TimeSpan]::FromMilliseconds(400)
  $timer.Add_Tick({
   try{
    Finish-ClubQuery
+   Update-TrackBatch
    $flags=($rows.Mark -join ',')+'|'+(@(ChosenKeys) -join ',')
    if($flags -ne $script:flags){$script:flags=$flags;Recount}
    if(!$script:job -and (Get-Date) -ge $script:next){Start-ClubQuery @{}}

@@ -504,6 +504,7 @@ function Request-LauncherRestart {
 # Чем занят кокпит. Пустая строка: свободен.
 # Ограничитель один: сеанс в лаунчере. Сеанс завершён — можно обновлять.
 function Get-BusyReason {
+    if ($script:SochiWorker) { return 'Установка трассы AC' }
     if ($script:controlPending -or ($script:LauncherReport.maintenance.state -eq 'running' -and ((Get-Date)-$script:LauncherSeen).TotalSeconds -lt 15)) { if ((Get-ControlPending) -or $script:LauncherReport.maintenance.state -eq 'running') {return 'Обслуживание Control'} }
     if ($script:SystemManagementAvailable -and (Test-SystemBusy)) { return 'выполняется системная операция' }
     if ($script:CloseGameCmd) { return 'закрывается игра' }
@@ -642,6 +643,12 @@ function Read-AgentLine($Stream, [int]$MaxBytes = 65536, [int]$TimeoutMs = 3000)
 }
 
 function Update-Network {
+    if ($script:SochiWorker -and $script:SochiWorker.job.IsCompleted) {
+        $task = $script:SochiWorker
+        try { Write-Log ("Sochi 2021: " + ($task.ps.EndInvoke($task.job) -join ' ')) }
+        catch { Write-Log "Sochi 2021: $_" }
+        finally { $task.ps.Dispose(); $script:SochiWorker = $null }
+    }
     if (-not $script:Listener) { return }
     $budget = [Diagnostics.Stopwatch]::StartNew(); $handled = 0
     while ($handled -lt 16 -and $budget.ElapsedMilliseconds -lt 2000 -and $script:Listener.Pending()) {
@@ -657,12 +664,35 @@ function Update-Network {
             $line = Read-AgentLine $stream 8192 3000
             $response = $null
             $remote = $client.Client.RemoteEndPoint.Address
-            try { $response = Invoke-NetRequest ($line | ConvertFrom-Json) $remote }
+            $request = $line | ConvertFrom-Json
+            if ($request.action -ceq 'sochi-2021') {
+                if ($request.target -cne $env:COMPUTERNAME -or $request.check -isnot [bool] -or $script:AdminComputer -ne 'SIMRACE-14' -or
+                    $remote.MapToIPv4().ToString() -notlike '192.168.1.*' -or !(Test-AdminSource $remote)) { $writer.WriteLine('error access'); continue }
+                $session = Get-SessionReport
+                if (!$session -or $session.active -or $session.game -or (Get-BusyReason) -or $script:SteamJob -or $script:State -ne 'idle' -or (Get-Pending)) {
+                    $writer.WriteLine('error busy'); continue
+                }
+                if (!$request.check -and (!$script:StatusFilter -or $script:StatusFilter.CurrentEnabled -or $script:StatusFilter.NextEnabled)) {
+                    $writer.WriteLine('error UWF'); continue
+                }
+                $worker = [powershell]::Create()
+                try {
+                    [void]$worker.AddScript({
+                        param($module,$peer,$check)
+                        $ErrorActionPreference='Stop'
+                        try { . $module; Receive-Sochi $peer $check } finally { $peer.Close() }
+                    }).AddArgument("$PSScriptRoot\TrackSochi.ps1").AddArgument($client).AddArgument($request.check)
+                    $script:SochiWorker = @{ ps=$worker; job=$worker.BeginInvoke() }
+                    $client = $null
+                } catch { $worker.Dispose(); throw }
+                continue
+            }
+            try { $response = Invoke-NetRequest $request $remote }
             catch { $response = @{ ok = $false; error = $_.Exception.Message } }
             $writer.WriteLine(($response | ConvertTo-Json -Compress -Depth 8))
         }
         catch { Write-Log "Ошибка сетевой команды: $_" }
-        finally { $client.Close() }
+        finally { if ($client) { $client.Close() } }
     }
 }
 

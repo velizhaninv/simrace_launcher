@@ -1,0 +1,57 @@
+[
+  {
+    "name": "data\\lighting.ini",
+    "size": 56,
+    "sha256": "C42B2B3D70761ECE2403A6932FA3EF449FACD7E7B31045D17A9A6F201DDC53E5"
+  },
+  {
+    "name": "extension\\ext_config.ini",
+    "size": 982,
+    "sha256": "24B6F07BF53B32C673C05ADF69A7C08A660AF681B292C029E8D31B042048814D"
+  },
+  {
+    "name": "extension\\grass_fx.dds",
+    "size": 2097360,
+    "sha256": "AAFC150AB9BAB0A60A53BEF710D8DA189BEBED7E518EC962653B873A36E74088"
+  },
+  {
+    "name": "extension\\mike08.dds",
+    "size": 7078336,
+    "sha256": "9E119EF3333DA7EB92D67024ABDDA3B2C92D91C327D4BF9DA14161C0935B1942"
+  },
+  {
+    "name": "map.png",
+    "size": 2982,
+    "sha256": "38EC661E960B1A53BCB75BCC13558B160476149C7C0F41E5F5A97AF5476C03C2"
+  },
+  {
+    "name": "settings.json",
+    "size": 2597,
+    "sha256": "4D2BDBC073FDBEE999EE1A09ED7973CD15CB6B5BC4BF9267D75772D2694C114E"
+  },
+  {
+    "name": "Sochi Drift Challenge 2021.kn5",
+    "size": 38864812,
+    "sha256": "89EECCBE8F903BC2E693F3EDFC85E3C408037846F487338C907427A7980AF3DC"
+  },
+  {
+    "name": "ui\\outline_cropped.png",
+    "size": 384,
+    "sha256": "7B2A37D38F0029E885ACC8997A340B3428AAF12A27A50970CA71E57FDF8DE387"
+  },
+  {
+    "name": "ui\\outline.png",
+    "size": 402,
+    "sha256": "F4513975FFD23E2D695A0659D4984350FDD1EC53849AD3AF5DBBB9DC7FAD40D8"
+  },
+  {
+    "name": "ui\\preview.png",
+    "size": 86778,
+    "sha256": "042EDA59A910A916739931E09F3D669F9984C66DC762C845133112CBA1E9DAF3"
+  },
+  {
+    "name": "ui\\ui_track.json",
+    "size": 1833,
+    "sha256": "CECE62EE342E4E6F71EF9A8552597F70583183170BC85775B50A20DAB75CB9E9"
+  }
+]

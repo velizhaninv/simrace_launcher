@@ -69,18 +69,32 @@ function Update-GameCards{
   }
  }
 }
+function Update-MozaList {
+ try{
+  . "$PSScriptRoot\Moza.ps1"
+  (View MozaList).ItemsSource=@(Get-MozaCatalog (Get-MozaSource)|Sort-Object Title)
+  Notice "Профилей №14: $((View MozaList).Items.Count). Обновление сохраняет прежний файл в MOZA Pit House\SIMRACE-Backups."
+ }catch{(View MozaList).ItemsSource=$null;Notice "Профили №14 недоступны. $_"}
+}
+(View MozaRefresh).Add_Click({Update-MozaList})
 function Select-Section($section){
  $visible=@()
  $title='Кокпиты'
  $help='Отметьте ПК на карточках. Полосы показывают занятое место. Для записи завершите сеанс и отключите UWF.'
  if($section -eq 'ProfileMode'){$section='assetto-corsa'}
- $script:activeGame=if($section -in 'HudTab','CarTab'){'assetto-corsa'}elseif($script:catalog.Contains($section)){$section}else{''}
+ $script:activeGame=if($section -in 'HudTab','TrackTab','ServerTab','CarTab'){'assetto-corsa'}elseif($script:catalog.Contains($section)){$section}else{''}
  $code=$aliases[$script:activeGame]
  if($script:activeGame){
   $title=$script:gameButtons[$script:activeGame].Content
   if($code -eq 'AC'){$visible+='AcModes'}
   if($section -eq 'HudTab'){
    $visible+='HudTools';$help='Сохраните HUD с №14 или используйте готовый файл. Отметьте получателей и сравните расположение виджетов.'
+  }elseif($section -eq 'TrackTab'){
+   $visible+='TrackTools'
+   $help='Отметьте свободные ПК. Установка доступна при выключенном UWF. Существующие копии останутся без изменений. Дождитесь сообщения на карточке перед возвратом защиты.'
+  }elseif($section -eq 'ServerTab'){
+   $visible+='ServerTools'
+   $help='Отметьте ПК. В конце названий номер 1–14 заменится номером каждого ПК. Пример для №7 — GERMAN 13 → GERMAN 7. Перед записью проверьте список в «Подробностях».'
   }elseif($section -eq 'CarTab'){
    $visible+='CarTools';$help='Выберите ПК. Сброс вернёт множители всех машин к 100%. Общий FFB и бинды сохранятся.'
   }elseif($code -in 'AC','ACC','ETS'){
@@ -91,6 +105,10 @@ function Select-Section($section){
   }else{
    $visible+='Storage';$help='Отметьте свободные ПК и запустите анализ. На карточках появятся раздел и размер игры в Steam. Перенос настроек для этой игры недоступен.'
   }
+ }elseif($section -eq 'MozaTab'){
+  $title='MOZA Pit House';$visible+='MozaTools'
+  $help='Выберите до трёх профилей №14 и отметьте ПК с тем же оборудованием. Сравните и скопируйте. После перезапуска Pit House выберите профиль вручную.'
+  if(!(View MozaList).Items.Count){Update-MozaList}
  }elseif($section -eq 'DiskTab'){
   $title='Диски и очистка';$visible=@('Storage','Choices','Clean')
   $help='Отметьте ПК и запустите анализ библиотек Steam и файлов для очистки. Выберите категории и проверьте объём перед удалением. Восстановление удалённых файлов недоступно.'
@@ -99,10 +117,10 @@ function Select-Section($section){
   $help='Выберите ПК и игру или раздел AC. На каждом ПК восстановятся его настройки из последней копии перед применением. Сначала проверьте список изменений.'
   (View Game).SelectedIndex=0
  }
- foreach($n in 'Capture','Transfer','Game','Settings','Apply','AcModes','HudTools','CarTools','Storage','Clean','Choices','Rollback','Undo'){
+ foreach($n in 'MozaTools','Capture','Transfer','Game','Settings','Apply','AcModes','HudTools','TrackTools','ServerTools','CarTools','Storage','Clean','Choices','Rollback','Undo'){
   (View $n).Visibility=if($visible -contains $n){'Visible'}else{'Collapsed'}
  }
- foreach($n in 'OverviewTab','DiskTab','UndoTab','HudTab','CarTab','ProfileMode'){
+ foreach($n in 'OverviewTab','MozaTab','DiskTab','UndoTab','HudTab','TrackTab','ServerTab','CarTab','ProfileMode'){
   (View $n).Foreground=if($n -eq $section -or ($n -eq 'ProfileMode' -and $section -eq 'assetto-corsa')){'#FFBA4A'}else{'White'}
  }
  foreach($id in $script:gameButtons.Keys){$script:gameButtons[$id].Foreground=if($id -eq $script:activeGame){'#FFBA4A'}else{'White'}}
@@ -114,7 +132,7 @@ function Select-Section($section){
 foreach($button in @((View Menu).Children)+@((View GamesMenu).Children)){
  if($button -is [Windows.Controls.Button]){$button.Margin='0,0,0,3';$button.Padding='12,6'}
 }
-foreach($n in 'OverviewTab','DiskTab','UndoTab','ProfileMode','HudTab','CarTab'){(View $n).Add_Click({Select-Section $this.Name})}
+foreach($n in 'OverviewTab','MozaTab','DiskTab','UndoTab','ProfileMode','HudTab','TrackTab','ServerTab','CarTab'){(View $n).Add_Click({Select-Section $this.Name})}
 (View Source).ItemsSource=$rows.PC
 (View Source).SelectedItem='SIMRACE-14'
 (View Library).Add_Click({try{[void][IO.Directory]::CreateDirectory($script:library);Invoke-Item -LiteralPath $script:library}catch{Notice $_.Exception.Message}})
