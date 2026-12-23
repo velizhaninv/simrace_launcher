@@ -75,7 +75,14 @@ try {
 $script:AdminIps = @()
 $script:AdminIpsUntil = [datetime]::MinValue
 $script:RestartSelf = $false
-$script:AgentHash = $(try { (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash } catch { '' })
+function Get-LoadedAgentHash {
+    # These imports are kept in the agent runspace until it restarts.
+    $files = @('SimraceAgent.ps1','Maintenance.ps1','SystemManagement.ps1')
+    return (@(foreach ($file in $files) {
+        (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot $file) -Algorithm SHA256 -ErrorAction Stop).Hash
+    }) -join ':')
+}
+$script:AgentHash = $(try { Get-LoadedAgentHash } catch { '' })
 $script:LastBusy = ''
 $script:OverlayData = @{ ok = $true; enabled = $false; usedMb = 0; freeMb = 0 }
 
@@ -482,7 +489,7 @@ function Update-AgentState {
 # Разовое задание запускает новую через 30 секунд, а эта служба завершается.
 function Restart-AgentIfChanged {
     try {
-        if ((Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash -eq $script:AgentHash) { return }
+        if ((Get-LoadedAgentHash) -eq $script:AgentHash) { return }
         $action = New-ScheduledTaskAction -Execute (Join-Path $env:SystemRoot 'System32\schtasks.exe') -Argument '/Run /TN "\SIMRACE\SIMRACE Agent"'
         $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddSeconds(30)
         $trigger.EndBoundary = (Get-Date).AddMinutes(10).ToString('s')
