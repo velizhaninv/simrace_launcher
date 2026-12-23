@@ -107,6 +107,9 @@ function Select-Section($section){
   }else{
    $visible+='Storage';$help='Отметьте свободные ПК и запустите анализ. На карточках появятся раздел и размер игры в Steam. Перенос настроек для этой игры недоступен.'
   }
+ }elseif($section -eq 'ProgramsTab'){
+  $title='Программы';$visible+='ProgramTools'
+  $help='Тест на №13. Отметьте свободный №13 в режиме обслуживания. После установки войдите в NetBird на этом ПК.'
  }elseif($section -eq 'MozaTab'){
   $title='MOZA Pit House';$visible+='MozaTools'
   $help='Выберите до трёх профилей №14 и отметьте ПК с тем же оборудованием. Сравните и скопируйте. После перезапуска Pit House выберите профиль вручную.'
@@ -119,10 +122,10 @@ function Select-Section($section){
   $help='Выберите ПК и игру или раздел AC. На каждом ПК восстановятся его настройки из последней копии перед применением. Сначала проверьте список изменений.'
   (View Game).SelectedIndex=0
  }
- foreach($n in 'MozaTools','Capture','Transfer','Game','Settings','Apply','AcModes','GraphicsTools','HudTools','TrackTools','ServerTools','CarTools','Storage','Clean','Choices','Rollback','Undo'){
+ foreach($n in 'ProgramTools','MozaTools','Capture','Transfer','Game','Settings','Apply','AcModes','GraphicsTools','HudTools','TrackTools','ServerTools','CarTools','Storage','Clean','Choices','Rollback','Undo'){
   (View $n).Visibility=if($visible -contains $n){'Visible'}else{'Collapsed'}
  }
- foreach($n in 'OverviewTab','MozaTab','DiskTab','UndoTab','GraphicsTab','HudTab','TrackTab','ServerTab','CarTab','ProfileMode'){
+ foreach($n in 'OverviewTab','ProgramsTab','MozaTab','DiskTab','UndoTab','GraphicsTab','HudTab','TrackTab','ServerTab','CarTab','ProfileMode'){
   (View $n).Foreground=if($n -eq $section -or ($n -eq 'ProfileMode' -and $section -eq 'assetto-corsa')){'#FFBA4A'}else{'White'}
  }
  foreach($id in $script:gameButtons.Keys){$script:gameButtons[$id].Foreground=if($id -eq $script:activeGame){'#FFBA4A'}else{'White'}}
@@ -134,7 +137,7 @@ function Select-Section($section){
 foreach($button in @((View Menu).Children)+@((View GamesMenu).Children)){
  if($button -is [Windows.Controls.Button]){$button.Margin='0,0,0,3';$button.Padding='12,6'}
 }
-foreach($n in 'OverviewTab','MozaTab','DiskTab','UndoTab','ProfileMode','GraphicsTab','HudTab','TrackTab','ServerTab','CarTab'){(View $n).Add_Click({Select-Section $this.Name})}
+foreach($n in 'OverviewTab','ProgramsTab','MozaTab','DiskTab','UndoTab','ProfileMode','GraphicsTab','HudTab','TrackTab','ServerTab','CarTab'){(View $n).Add_Click({Select-Section $this.Name})}
 (View Source).ItemsSource=$rows.PC
 (View Source).SelectedItem='SIMRACE-14'
 (View Library).Add_Click({try{[void][IO.Directory]::CreateDirectory($script:library);Invoke-Item -LiteralPath $script:library}catch{Notice $_.Exception.Message}})

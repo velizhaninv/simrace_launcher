@@ -12,6 +12,7 @@
     <TextBlock Foreground="#A1A7B0" Margin="12,10" Text="ИГРЫ"/>
     <StackPanel Name="GamesMenu"/>
     <TextBlock Foreground="#A1A7B0" Margin="12,10" Text="ОБСЛУЖИВАНИЕ"/>
+    <Button Name="ProgramsTab" Content="Программы"/>
     <Button Name="MozaTab" Content="MOZA Pit House"/>
     <Button Name="DiskTab" Content="Диски и очистка"/>
     <Button Name="WindowsTab" Content="Windows"/>
@@ -57,6 +58,7 @@
        <Button Name="CarApply" Foreground="#FFBA4A" Content="2. Сбросить FFB машин до 100%"/>
       </WrapPanel>
      </StackPanel>
+     <WrapPanel Name="ProgramTools"><Button Name="NetBird13" Content="Установить NetBird на №13"/></WrapPanel>
      <DockPanel Name="MozaTools">
       <StackPanel DockPanel.Dock="Right" Margin="8,0">
        <Button Name="MozaRefresh" Content="Обновить список" Padding="12,4"/>

@@ -41,9 +41,12 @@ function Initialize-SystemManagement {
         }
     }catch{Write-Log 'Журнал прошлой системной операции не прочитан.'}
 }
-function Start-SystemOperation($Request,[string]$Initiator) {
+function Start-SystemOperation($Request,[string]$Initiator,[switch]$SignedNetBird) {
     $op=[string]$Request.operation;$parameters=$Request.parameters
-    if($op -notin 'inspect','wu-status','wu-disable','wu-enable-manual','startup-preview','startup-disable','startup-restore'){return @{ok=$false;error='Операция не разрешена'}}
+    if($op -eq 'netbird13'){
+        if(!$SignedNetBird -or $env:COMPUTERNAME -cne 'SIMRACE-13'){return @{ok=$false;error='Требуется подписанная команда Control для №13'}}
+        $parameters=@{}
+    }elseif($op -notin 'inspect','wu-status','wu-disable','wu-enable-manual','startup-preview','startup-disable','startup-restore'){return @{ok=$false;error='Операция не разрешена'}}
     $rid=[string]$Request.requestId
     if($rid -notmatch '^[a-zA-Z0-9-]{12,80}$'){return @{ok=$false;error='Нужен уникальный requestId'}}
     $sha=[Security.Cryptography.SHA256]::Create()

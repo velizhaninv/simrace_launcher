@@ -1062,6 +1062,13 @@ function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
         foreach($k in @($script:controlSeen.Keys)){if($script:controlSeen[$k] -lt [datetime]::UtcNow.Ticks){$script:controlSeen.Remove($k)}}
         if($script:controlSeen.ContainsKey($Request.id)){return @{ok=$false;error='Повтор запроса'}}
         $script:controlSeen[$Request.id]=[long]$Request.until
+        if($Request.mode -ceq 'netbird13'){
+            if(!$script:SystemManagementAvailable -or $env:COMPUTERNAME -cne 'SIMRACE-13' -or $Request.payload -or $Request.preview -or $Request.choice -or $script:LauncherReport.gameRunning){return @{ok=$false;error='Недоступно для этого ПК'}}
+            if($script:StatusFilter.CurrentEnabled -ne $false -or $script:StatusFilter.NextEnabled -ne $false){return @{ok=$false;error='Требуется режим обслуживания'}}
+            $jobResult=Start-SystemOperation @{operation='netbird13';requestId=$Request.id;parameters=@{}} "Control/$Remote" -SignedNetBird
+            if(!$jobResult.ok){return $jobResult}
+            return @{ok=$true;id=$Request.id}
+        }
         $script:controlPending=$Request
         Write-Log "Control $($Request.id) $($Request.mode) $($Request.choice) $Remote"
         return @{ok=$true;id=$Request.id}

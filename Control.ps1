@@ -3,7 +3,9 @@ param([switch]$Elevated,[switch]$Check)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName PresentationFramework
 try{
- $club=(Get-Content "$PSScriptRoot\apps.json" -Raw -Encoding UTF8|ConvertFrom-Json).club
+ . "$PSScriptRoot\GuestDialog.ps1"
+ $playerConfig=Get-Content "$PSScriptRoot\apps.json" -Raw -Encoding UTF8|ConvertFrom-Json
+ $club=$playerConfig.club
  if(!$Check){
   if([Environment]::MachineName -ne $club.adminComputer -or $club.adminComputer -ne 'SIMRACE-14'){throw 'Требуется SIMRACE-14'}
   if(!([Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))){
@@ -57,7 +59,7 @@ try{
   $address=if(Test-Path 'Z:\'){'Z:\SIMRACE\fleet-addresses.json'}else{"$env:ProgramData\SIMRACE\fleet-addresses.json"}
   [void]$p.AddScript($script:QueryScript).AddArgument(@($targets)).AddArgument(47615).AddArgument('{"action":"status"}').AddArgument('').AddArgument($lines).AddArgument($address).AddArgument("$PSScriptRoot\cockpit-networks.json").AddArgument($club.adminComputer).AddArgument($rows.Count)
   $script:job=@{ps=$p;handle=$p.BeginInvoke();sent=$lines}
-  foreach($key in 'Refresh','Scan','Clean','Apply','Settings','Collect','Rollback','Undo','GraphicsDiff','GraphicsApply','MozaDiff','MozaApply','HudSave','HudDiff','HudApply','CarDiff','CarApply','ServerDiff','ServerApply'){(View $key).IsEnabled=$false}
+  foreach($key in 'Refresh','Scan','Clean','Apply','Settings','Collect','Rollback','Undo','NetBird13','GraphicsDiff','GraphicsApply','MozaDiff','MozaApply','HudSave','HudDiff','HudApply','CarDiff','CarApply','ServerDiff','ServerApply'){(View $key).IsEnabled=$false}
  }
  function Finish-ClubQuery{
   $j=$script:job
@@ -104,6 +106,12 @@ try{
     elseif(!$v.controlReady){$row.Link='Обновить'}
     elseif($v.session.active -eq $false){$row.Ready=$true;$row.Link='Свободен';$row.Color='#66D4A0';$row.Last=Get-Date}
     $res=$v.controlResult
+    if($row.Mode -eq 'netbird13' -and $row.WaitId -and $v.systemOperation.requestId -ceq $row.WaitId){
+     $op=$v.systemOperation
+     $res=@{id=$op.requestId;state='running';message='Установка NetBird…'}
+     if($op.state -eq 'succeeded'){$res.state='done';$res.message='NetBird установлен. Войдите в сеть на №13.'}
+     elseif($op.state -eq 'failed'){$res.state='error';$res.message=$op.error}
+    }
     if($row.WaitId -and $res.id -ceq $row.WaitId){
      $row.Message=$res.message
      if($res.state -in 'done','error'){
@@ -127,7 +135,7 @@ try{
    Recount
   }finally{
    $j.ps.Dispose();$script:job=$null
-   foreach($key in 'Refresh','Scan','Clean','Apply','Settings','Collect','Rollback','Undo','GraphicsDiff','GraphicsApply','MozaDiff','MozaApply','HudSave','HudDiff','HudApply','CarDiff','CarApply','ServerDiff','ServerApply'){(View $key).IsEnabled=$true}
+   foreach($key in 'Refresh','Scan','Clean','Apply','Settings','Collect','Rollback','Undo','NetBird13','GraphicsDiff','GraphicsApply','MozaDiff','MozaApply','HudSave','HudDiff','HudApply','CarDiff','CarApply','ServerDiff','ServerApply'){(View $key).IsEnabled=$true}
    $script:next=(Get-Date).AddSeconds($(if($j.sent.Count -or @($rows|Where-Object WaitId).Count){2}else{15}))
   }
  }
@@ -166,6 +174,10 @@ try{
   if($mode -eq 'collect'){$targets=@($rows|Where-Object PC -eq (View Source).SelectedItem)}
   if($special -eq 'HUD' -and $mode -eq 'collect'){$targets=@($rows|Where-Object PC -eq 'SIMRACE-14')}
   if(!$targets.Count){throw 'Отметьте кокпиты'}
+  if($mode -eq 'netbird13'){
+   if($targets.Count -ne 1 -or $targets[0].PC -cne 'SIMRACE-13'){throw 'Отметьте только №13'}
+   if($targets[0].Version -lt '2026.12.23-2' -or $targets[0].Uwf -ne 'Выкл'){throw 'Нужны версия 2026.12.23-2 и режим обслуживания №13'}
+  }
   $choice='';$payload='';$items=@()
   $write=$mode -in 'apply','clean'
   $g=if($mode -in 'rollback','undo' -or $undo -or ($mode -in 'settings','apply' -and !$special)){(View Game).SelectedItem.Content}else{''}
@@ -194,7 +206,7 @@ try{
   elseif($mode -eq 'settings' -and $g -notin 'CARFFB','Server','ServerAdd'){
    $dialog=[Microsoft.Win32.OpenFileDialog]::new();$dialog.Filter='Эталон SIMRACE|*.sim'
    if($g -eq 'HUD'){$dialog.Filter='HUD Assetto Corsa|AC-HUD*.sim|Эталоны|*.sim'}
-   if(Test-Path -LiteralPath $script:library){$dialog.InitialDirectory=$script:library}
+   Set-PlayerDialog $dialog $playerConfig.guestUser $script:library
    if(!$dialog.ShowDialog($win)){return}
    $payload=& {
     . "$PSScriptRoot\ServiceEngine.ps1"
@@ -227,6 +239,7 @@ try{
   }
   (View Fleet).Items.Refresh()
   if(!$eligible.Count){throw 'Нет подходящих компьютеров. Проверьте сообщения на карточках.'}
+  if($mode -eq 'netbird13' -and [Windows.MessageBox]::Show($win,'Установить официальный клиент NetBird 0.84.1 на №13? Подключение к сети выполняется отдельно.','SIMRACE Control','YesNo','Question','No') -ne 'Yes'){return}
   if($write){
    $ask=if($mode -eq 'clean'){"Удалить без восстановления? "+(($keys|ForEach-Object {$labels[$_]}) -join ', ')}else{"Применить эталон $g с локальным бэкапом?"}
    if($g -eq 'MOZA'){$ask='Скопировать профили MOZA без активации? При обновлении будет сохранена резервная копия.'}
@@ -324,7 +337,7 @@ try{
  (View None).Add_Click({foreach($r in $rows){$r.Mark=$false};Recount})
  (View Refresh).Add_Click({try{Start-ClubQuery @{}}catch{Notice $_.Exception.Message}})
  (View Details).Add_Click({try{Show-Details}catch{Notice $_.Exception.Message}})
- foreach($btn in 'Scan','Clean','Settings','Apply','Collect','Rollback','Undo','GraphicsDiff','GraphicsApply','MozaDiff','MozaApply','HudSave','HudDiff','HudApply','CarDiff','CarApply','ServerDiff','ServerApply'){(View $btn).Add_Click({try{Send-Work $this.Name.ToLowerInvariant()}catch{Notice $_.Exception.Message}})}
+ foreach($btn in 'Scan','Clean','Settings','Apply','Collect','Rollback','Undo','NetBird13','GraphicsDiff','GraphicsApply','MozaDiff','MozaApply','HudSave','HudDiff','HudApply','CarDiff','CarApply','ServerDiff','ServerApply'){(View $btn).Add_Click({try{Send-Work $this.Name.ToLowerInvariant()}catch{Notice $_.Exception.Message}})}
  $timer=[Windows.Threading.DispatcherTimer]::new();$timer.Interval=[TimeSpan]::FromMilliseconds(400)
  $timer.Add_Tick({
   try{

@@ -5,14 +5,19 @@ function Invoke-SystemOperation([string]$InstallRoot,[string]$Operation,$Paramet
     . (Join-Path $InstallRoot 'StartupManagement.ps1')
     $script:SystemStore=Join-Path $env:ProgramData 'SIMRACE-SystemManagement'
     . (Join-Path $InstallRoot 'WindowsUpdateLock.ps1') -NoUi
-    if($Operation -notin 'inspect','wu-status','wu-disable','wu-enable-manual','startup-preview','startup-disable','startup-restore'){throw 'Неизвестная системная операция'}
+    if($Operation -notin 'netbird13','inspect','wu-status','wu-disable','wu-enable-manual','startup-preview','startup-disable','startup-restore'){throw 'Неизвестная системная операция'}
     $result=@{ok=$true;entries=@();warnings=@();updateLock=$null}
-    if($Operation -in 'wu-disable','wu-enable-manual','startup-disable','startup-restore'){
+    if($Operation -in 'netbird13','wu-disable','wu-enable-manual','startup-disable','startup-restore'){
         try{$filter=Get-CimInstance -Namespace 'root\standardcimv2\embedded' -ClassName UWF_Filter -OperationTimeoutSec 5 -ErrorAction Stop}catch{throw 'Не удалось прочитать текущее состояние UWF. Изменения не начаты.'}
         if(-not $filter -or $filter.CurrentEnabled){throw 'Для системного обслуживания нужна подтверждённая выключенная UWF в текущем сеансе.'}
         Assert-UwfOff
     }
     switch($Operation){
+        'netbird13' {
+            if($env:COMPUTERNAME -cne 'SIMRACE-13' -or $filter.NextEnabled -ne $false){throw 'Нужен №13 в режиме обслуживания'}
+            . (Join-Path $InstallRoot 'NetBird13.ps1')
+            Install-ClubNetBird
+        }
         'wu-disable' {$result.updateLock=Invoke-UpdateLockOperation 'Disable'}
         'wu-enable-manual' {$result.updateLock=Invoke-UpdateLockOperation 'Enable'}
         'wu-status' {$result.updateLock=Get-UpdateLockReport}

@@ -7,6 +7,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 
 $script:Root       = $PSScriptRoot
+. "$PSScriptRoot\GuestDialog.ps1"
 $script:ConfigPath = Join-Path $script:Root 'apps.json'
 $script:Index      = -1
 $script:Loading    = $false
@@ -152,7 +153,7 @@ function Set-TargetFromDialog($Item) {
     $dialog.Title = 'Выбери ярлык или программу'
     $dialog.Filter = 'Ярлыки и программы (*.lnk;*.url;*.exe)|*.lnk;*.url;*.exe'
     $dialog.DereferenceLinks = $false     # нужен сам ярлык, а не файл, на который он указывает
-    $dialog.InitialDirectory = Join-Path $env:PUBLIC 'Desktop'
+    Set-PlayerDialog $dialog $script:Config.guestUser
     if (-not $dialog.ShowDialog()) { return $false }
 
     $extension = [IO.Path]::GetExtension($dialog.FileName).ToLowerInvariant()
@@ -222,6 +223,7 @@ function Move-DraggedApp([int]$From, [int]$To) {
 function Select-Cover {
     $dialog = New-Object Microsoft.Win32.OpenFileDialog
     $dialog.Title = 'Выбери обложку, лучше с пропорциями 2:3'
+    Set-PlayerDialog $dialog $script:Config.guestUser
     $dialog.Filter = 'Картинки (*.jpg;*.jpeg;*.png)|*.jpg;*.jpeg;*.png'
     if (-not $dialog.ShowDialog()) { return }
 
