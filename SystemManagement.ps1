@@ -43,9 +43,9 @@ function Initialize-SystemManagement {
 }
 function Start-SystemOperation($Request,[string]$Initiator,[switch]$SignedNetBird) {
     $op=[string]$Request.operation;$parameters=$Request.parameters
-    if($op -eq 'netbird13'){
+    if($op -in 'netbird13','birdenroll13'){
         if(!$SignedNetBird -or $env:COMPUTERNAME -cne 'SIMRACE-13'){return @{ok=$false;error='Требуется подписанная команда Control для №13'}}
-        $parameters=@{}
+        $parameters=if($op -eq 'birdenroll13'){@{sealed=[string]$Request.parameters.sealed}}else{@{}}
     }elseif($op -notin 'inspect','wu-status','wu-disable','wu-enable-manual','startup-preview','startup-disable','startup-restore'){return @{ok=$false;error='Операция не разрешена'}}
     $rid=[string]$Request.requestId
     if($rid -notmatch '^[a-zA-Z0-9-]{12,80}$'){return @{ok=$false;error='Нужен уникальный requestId'}}
@@ -70,6 +70,7 @@ function Start-SystemOperation($Request,[string]$Initiator,[switch]$SignedNetBir
     $record=[pscustomobject]@{id=[guid]::NewGuid().ToString('N');requestId=$rid;operation=$op;state='accepted';acceptedAt=[datetime]::UtcNow.ToString('o');startedAt='';finishedAt='';error='';initiator=$Initiator;requestHash=$hash;result=$null}
     try{
         Write-SystemAudit 'dispatching' $record -Required
+        if($op -eq 'birdenroll13'){$parameters.key=$script:EnrollmentKey}
         $ps=[powershell]::Create()
         [void]$ps.AddScript({param($Root,$Operation,$Parameters)
             . (Join-Path $Root 'SystemOperations.ps1')

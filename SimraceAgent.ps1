@@ -1055,6 +1055,11 @@ function Test-AdminSource([System.Net.IPAddress]$Remote) {
 
 . "$PSScriptRoot\Maintenance.ps1"
 $script:controlSeen=@{}
+$script:EnrollmentKey=$null
+if($env:COMPUTERNAME -ceq 'SIMRACE-13'){
+    try { $script:EnrollmentKey=[Security.Cryptography.RSACng]::new(2048) }
+    catch { Write-Log 'NetBird enrollment unavailable' }
+}
 function Get-ControlPending {
  if($script:controlPending -and ($script:controlPending.until -lt [datetime]::UtcNow.Ticks -or $script:LauncherReport.maintenance.id -eq $script:controlPending.id)){$script:controlPending=$null}
  return $script:controlPending
@@ -1069,10 +1074,12 @@ function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
         foreach($k in @($script:controlSeen.Keys)){if($script:controlSeen[$k] -lt [datetime]::UtcNow.Ticks){$script:controlSeen.Remove($k)}}
         if($script:controlSeen.ContainsKey($Request.id)){return @{ok=$false;error='Повтор запроса'}}
         $script:controlSeen[$Request.id]=[long]$Request.until
-        if($Request.mode -ceq 'netbird13'){
-            if(!$script:SystemManagementAvailable -or $env:COMPUTERNAME -cne 'SIMRACE-13' -or $Request.payload -or $Request.preview -or $Request.choice -or $script:LauncherReport.gameRunning){return @{ok=$false;error='Недоступно для этого ПК'}}
+        if($Request.mode -cin 'netbird13','birdenroll13'){
+            if(!$script:SystemManagementAvailable -or $env:COMPUTERNAME -cne 'SIMRACE-13' -or $Request.preview -or $Request.choice -or $script:LauncherReport.gameRunning){return @{ok=$false;error='Недоступно для этого ПК'}}
+            if($Request.mode -ceq 'netbird13' -and $Request.payload){return @{ok=$false;error='Unexpected data'}}
+            if($Request.mode -ceq 'birdenroll13' -and (!$script:EnrollmentKey -or $Request.payload.Length -ne 344)){return @{ok=$false;error='Invalid enrollment'}}
             if($script:StatusFilter.CurrentEnabled -ne $false -or $script:StatusFilter.NextEnabled -ne $false){return @{ok=$false;error='Требуется режим обслуживания'}}
-            $jobResult=Start-SystemOperation @{operation='netbird13';requestId=$Request.id;parameters=@{}} "Control/$Remote" -SignedNetBird
+            $jobResult=Start-SystemOperation @{operation=$Request.mode;requestId=$Request.id;parameters=@{sealed=$Request.payload}} "Control/$Remote" -SignedNetBird
             if(!$jobResult.ok){return $jobResult}
             return @{ok=$true;id=$Request.id}
         }
@@ -1154,6 +1161,7 @@ function Invoke-NetRequest($Request, [System.Net.IPAddress]$Remote) {
                 lanIpsKnown = [bool]$script:LanIpsKnown
                 pinRevision = [string]$script:PinConfig.id
                 pinPublicKey = [string]$script:PinPublicKey
+                enrollmentPublic = $(if($script:EnrollmentKey -and (Test-AdminSource $Remote)){$script:EnrollmentKey.ToXmlString($false)})
                 macs = @($script:WakeMacs)
             }
         }

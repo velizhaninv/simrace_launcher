@@ -5,7 +5,7 @@ function Get-ControlText($r) {
 function Test-ControlRequest($r) {
  try{
   if($r.target -cne [Environment]::MachineName -or $r.id -cnotmatch '^[a-f0-9]{32}$' -or
-    $r.mode -cnotmatch '^(scan|clean|settings|apply|collect|rollback|netbird13|birdlogin13)$' -or $r.preview -cnotmatch '^([a-f0-9]{32})?$' -or
+    $r.mode -cnotmatch '^(scan|clean|settings|apply|collect|rollback|netbird13|birdlogin13|birdenroll13)$' -or $r.preview -cnotmatch '^([a-f0-9]{32})?$' -or
     $r.choice -cnotmatch '^[a-zA-Z0-9,]{0,80}$' -or $r.payload -cnotmatch '^[A-Za-z0-9+/=]{0,7200}$' -or
     $r.until -notmatch '^\d{18}$'){return $false}
   $now=[datetime]::UtcNow
