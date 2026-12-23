@@ -59,7 +59,7 @@ try{
   $address=if(Test-Path 'Z:\'){'Z:\SIMRACE\fleet-addresses.json'}else{"$env:ProgramData\SIMRACE\fleet-addresses.json"}
   [void]$p.AddScript($script:QueryScript).AddArgument(@($targets)).AddArgument(47615).AddArgument('{"action":"status"}').AddArgument('').AddArgument($lines).AddArgument($address).AddArgument("$PSScriptRoot\cockpit-networks.json").AddArgument($club.adminComputer).AddArgument($rows.Count)
   $script:job=@{ps=$p;handle=$p.BeginInvoke();sent=$lines}
-  foreach($key in 'Refresh','Scan','Clean','Apply','Settings','Collect','Rollback','Undo','NetBird13','GraphicsDiff','GraphicsApply','MozaDiff','MozaApply','HudSave','HudDiff','HudApply','CarDiff','CarApply','ServerDiff','ServerApply'){(View $key).IsEnabled=$false}
+  foreach($key in 'Refresh','Scan','Clean','Apply','Settings','Collect','Rollback','Undo','NetBird13','BirdLogin13','GraphicsDiff','GraphicsApply','MozaDiff','MozaApply','HudSave','HudDiff','HudApply','CarDiff','CarApply','ServerDiff','ServerApply'){(View $key).IsEnabled=$false}
  }
  function Finish-ClubQuery{
   $j=$script:job
@@ -135,7 +135,7 @@ try{
    Recount
   }finally{
    $j.ps.Dispose();$script:job=$null
-   foreach($key in 'Refresh','Scan','Clean','Apply','Settings','Collect','Rollback','Undo','NetBird13','GraphicsDiff','GraphicsApply','MozaDiff','MozaApply','HudSave','HudDiff','HudApply','CarDiff','CarApply','ServerDiff','ServerApply'){(View $key).IsEnabled=$true}
+   foreach($key in 'Refresh','Scan','Clean','Apply','Settings','Collect','Rollback','Undo','NetBird13','BirdLogin13','GraphicsDiff','GraphicsApply','MozaDiff','MozaApply','HudSave','HudDiff','HudApply','CarDiff','CarApply','ServerDiff','ServerApply'){(View $key).IsEnabled=$true}
    $script:next=(Get-Date).AddSeconds($(if($j.sent.Count -or @($rows|Where-Object WaitId).Count){2}else{15}))
   }
  }
@@ -174,6 +174,10 @@ try{
   if($mode -eq 'collect'){$targets=@($rows|Where-Object PC -eq (View Source).SelectedItem)}
   if($special -eq 'HUD' -and $mode -eq 'collect'){$targets=@($rows|Where-Object PC -eq 'SIMRACE-14')}
   if(!$targets.Count){throw 'Отметьте кокпиты'}
+  if($mode -eq 'birdlogin13'){
+   if($targets.Count -ne 1 -or $targets[0].PC -cne 'SIMRACE-13'){throw 'Отметьте только №13'}
+   if($targets[0].Version -lt '2026.12.23-3'){throw 'Обновите №13 до 2026.12.23-3'}
+  }
   if($mode -eq 'netbird13'){
    if($targets.Count -ne 1 -or $targets[0].PC -cne 'SIMRACE-13'){throw 'Отметьте только №13'}
    if($targets[0].Version -lt '2026.12.23-2' -or $targets[0].Uwf -ne 'Выкл'){throw 'Нужны версия 2026.12.23-2 и режим обслуживания №13'}
@@ -337,7 +341,7 @@ try{
  (View None).Add_Click({foreach($r in $rows){$r.Mark=$false};Recount})
  (View Refresh).Add_Click({try{Start-ClubQuery @{}}catch{Notice $_.Exception.Message}})
  (View Details).Add_Click({try{Show-Details}catch{Notice $_.Exception.Message}})
- foreach($btn in 'Scan','Clean','Settings','Apply','Collect','Rollback','Undo','NetBird13','GraphicsDiff','GraphicsApply','MozaDiff','MozaApply','HudSave','HudDiff','HudApply','CarDiff','CarApply','ServerDiff','ServerApply'){(View $btn).Add_Click({try{Send-Work $this.Name.ToLowerInvariant()}catch{Notice $_.Exception.Message}})}
+ foreach($btn in 'Scan','Clean','Settings','Apply','Collect','Rollback','Undo','NetBird13','BirdLogin13','GraphicsDiff','GraphicsApply','MozaDiff','MozaApply','HudSave','HudDiff','HudApply','CarDiff','CarApply','ServerDiff','ServerApply'){(View $btn).Add_Click({try{Send-Work $this.Name.ToLowerInvariant()}catch{Notice $_.Exception.Message}})}
  $timer=[Windows.Threading.DispatcherTimer]::new();$timer.Interval=[TimeSpan]::FromMilliseconds(400)
  $timer.Add_Tick({
   try{

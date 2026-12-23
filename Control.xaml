@@ -58,7 +58,7 @@
        <Button Name="CarApply" Foreground="#FFBA4A" Content="2. Сбросить FFB машин до 100%"/>
       </WrapPanel>
      </StackPanel>
-     <WrapPanel Name="ProgramTools"><Button Name="NetBird13" Content="Установить NetBird на №13"/></WrapPanel>
+     <WrapPanel Name="ProgramTools"><Button Name="NetBird13" Content="Установить NetBird на №13"/><Button Name="BirdLogin13" Content="Открыть вход на №13"/></WrapPanel>
      <DockPanel Name="MozaTools">
       <StackPanel DockPanel.Dock="Right" Margin="8,0">
        <Button Name="MozaRefresh" Content="Обновить список" Padding="12,4"/>

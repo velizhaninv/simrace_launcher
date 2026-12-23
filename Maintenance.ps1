@@ -5,7 +5,7 @@ function Get-ControlText($r) {
 function Test-ControlRequest($r) {
  try{
   if($r.target -cne [Environment]::MachineName -or $r.id -cnotmatch '^[a-f0-9]{32}$' -or
-    $r.mode -cnotmatch '^(scan|clean|settings|apply|collect|rollback|netbird13)$' -or $r.preview -cnotmatch '^([a-f0-9]{32})?$' -or
+    $r.mode -cnotmatch '^(scan|clean|settings|apply|collect|rollback|netbird13|birdlogin13)$' -or $r.preview -cnotmatch '^([a-f0-9]{32})?$' -or
     $r.choice -cnotmatch '^[a-zA-Z0-9,]{0,80}$' -or $r.payload -cnotmatch '^[A-Za-z0-9+/=]{0,7200}$' -or
     $r.until -notmatch '^\d{18}$'){return $false}
   $now=[datetime]::UtcNow
@@ -73,8 +73,75 @@ function Get-ControlSets {
  [CleanSet]::new('acc',"$docs\Assetto Corsa Competizione\Replay",'.rpy')
  [CleanSet]::new('lmu',"$steam\common\Le Mans Ultimate\UserData\Replays",'.vcr')
 }
+function Get-BirdLoginUrl([string]$line){
+ if($line -cmatch '^\s*(https://[^\s"]+)'){
+  $uri=[uri]$Matches[1]
+  if(!$uri.UserInfo -and $uri.IsDefaultPort -and $uri.IdnHost -match '^(?:[a-z0-9-]+\.)*netbird\.io$'){return $uri.AbsoluteUri}
+  throw 'Неизвестный адрес входа NetBird'
+ }
+}
+function Start-BirdPrivateLogin($dir){
+ $edge=@(foreach($baseDir in [Environment]::GetFolderPath('ProgramFilesX86'),$env:ProgramFiles){
+  if($baseDir -and [IO.File]::Exists("$baseDir\Microsoft\Edge\Application\msedge.exe")){"$baseDir\Microsoft\Edge\Application\msedge.exe"}
+ })|Select-Object -First 1
+ if(!$edge){throw 'Не найден Microsoft Edge'}
+ $p=[Diagnostics.Process]::new()
+ $p.StartInfo.FileName=Join-Path $dir 'netbird.exe'
+ $p.StartInfo.Arguments='up --no-browser'
+ $p.StartInfo.WorkingDirectory=$dir
+ $p.StartInfo.UseShellExecute=$false
+ $p.StartInfo.CreateNoWindow=$true
+ $p.StartInfo.RedirectStandardOutput=$true
+ $p.StartInfo.RedirectStandardError=$true
+ $started=$false
+ try{
+  $started=$p.Start()
+  $streams=@($p.StandardOutput,$p.StandardError)
+  $reads=@($streams[0].ReadLineAsync(),$streams[1].ReadLineAsync())
+  $deadline=[datetime]::UtcNow.AddSeconds(35)
+  $opened=$false
+  while([datetime]::UtcNow -lt $deadline){
+   foreach($i in 0,1){
+    if(!$reads[$i] -or !$reads[$i].IsCompleted){continue}
+    $line=$reads[$i].Result
+    if($null -eq $line){$reads[$i]=$null;continue}
+    $reads[$i]=$streams[$i].ReadLineAsync()
+    if(!$opened){
+     $url=Get-BirdLoginUrl $line
+     if($url){
+      Start-Process -FilePath $edge -ArgumentList ('--inprivate --new-window "'+$url+'"') -WindowStyle Normal -ErrorAction Stop
+      $opened=$true
+      $deadline=[datetime]::UtcNow.AddSeconds(160)
+     }
+    }
+   }
+   if(!$reads[0] -and !$reads[1]){break}
+   Start-Sleep -Milliseconds 100
+  }
+  if(!$p.WaitForExit(1000) -or $p.ExitCode -ne 0){throw 'Не удалось завершить вход NetBird на №13'}
+  return @{message='NetBird подключён. Закройте все окна InPrivate на №13.'}
+ }catch{throw 'Не удалось завершить приватный вход NetBird на №13'}
+ finally{
+  if($started -and !$p.HasExited){$p.Kill()}
+  $p.Dispose()
+ }
+}
 function Invoke-ControlWork($r,$store){
  $ErrorActionPreference='Stop'
+ if($r.mode -ceq 'birdlogin13'){
+  if($env:COMPUTERNAME -cne 'SIMRACE-13' -or $r.target -cne 'SIMRACE-13' -or $r.payload -or $r.choice -or $r.preview){throw 'Вход доступен только на №13'}
+  $dir=Join-Path $env:ProgramFiles 'NetBird'
+  foreach($name in 'netbird.exe','netbird-ui.exe'){
+   $sig=Get-AuthenticodeSignature -LiteralPath (Join-Path $dir $name)
+   if($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch '^CN=NetBird GmbH,'){throw "Проверьте подпись $name"}
+  }
+  $session=[Diagnostics.Process]::GetCurrentProcess().SessionId
+  if(!$session){throw 'Нужен рабочий стол'}
+  if(!(Get-Process -Name netbird-ui -ErrorAction SilentlyContinue|Where-Object SessionId -eq $session)){
+   Start-Process -FilePath "$dir\netbird-ui.exe" -WorkingDirectory $dir -WindowStyle Normal
+  }
+  return Start-BirdPrivateLogin $dir
+ }
  if($r.mode -in 'clean','apply'){
   if(!$store.id -or $store.id -cne $r.preview -or $store.expiry -lt (Get-Date)){throw 'Повторите анализ'}
   $store.id=''
@@ -253,6 +320,7 @@ function Update-ControlWorker($command){
  if(!$command -or $command.id -eq $script:controlReport.id -or !(Test-ControlRequest $command)){return}
  $script:controlReport=@{id=$command.id;state='error';message='Кокпит занят'}
  if($script:TimerState -ne 'idle' -or $script:Session -or $script:SweepApp -or $script:SteamMaintenance -or $script:RemoteSessionEnd){return}
+ if($command.mode -ceq 'birdlogin13' -and !$script:ServiceMode){$script:controlReport.message='Сначала сверните лаунчер №13';return}
  if(!$script:controlStore){$script:controlStore=@{ready=$true}}
  $p=[powershell]::Create()
  [void]$p.AddScript({
